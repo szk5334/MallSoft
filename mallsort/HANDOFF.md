@@ -124,6 +124,9 @@ main/hooks.js        window.__wh for the tests and tools; touching it wakes the 
    side, step by step), `tools/refshots.py URL OUT` (screenshots, photos and GIFs on a virtual clock: two builds that
    draw alike give identical bytes), `tools/audit.py URL OUT [SECONDS] [STATE]` (the battery audit).
 
+**Without a push** (the fallback): a tarball of the changed files, paths from the repo's root, uploaded to `inbox/` on
+`main`, is unpacked as plain files, committed and deployed by the Inbox workflow (`inbox/README.md`).
+
 ## The playlists (Music in Options)
 - **A playlist** is a folder of songs, `music/<id>/01.webm` … (Opus 48 kbps WebM), and an entry in `src/data/music.js`. Each song is made from its source by: the
   silence at each end trimmed (−50 dB), a plain gain to −16 LUFS, lowered further wherever the encoded file's true peak
