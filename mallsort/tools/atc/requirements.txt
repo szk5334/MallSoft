@@ -1,0 +1,4 @@
+kokoro-onnx
+praat-parselmouth
+scipy
+numpy
