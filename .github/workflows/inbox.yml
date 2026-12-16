@@ -20,11 +20,14 @@ concurrency:
 jobs:
   unpack:
     runs-on: ubuntu-latest
+    outputs:
+      radio: ${{ steps.unpack.outputs.radio }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: main
       - name: Unpack and commit
+        id: unpack
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
@@ -33,9 +36,16 @@ jobs:
           bash .github/unpack-inbox.sh
           git add -A
           git diff --cached --stat | tail -1
+          if git diff --cached --name-only | grep -q '^radio/'; then echo radio=true >> "$GITHUB_OUTPUT"; fi
           git diff --cached --quiet || git commit -m "Inbox: unpack ${names:-nothing}"
           git push origin HEAD:main
 
   deploy:
     needs: unpack
     uses: ./.github/workflows/pages.yml
+
+  radio:
+    needs: unpack
+    if: needs.unpack.outputs.radio == 'true'
+    uses: ./.github/workflows/radio.yml
+    secrets: inherit

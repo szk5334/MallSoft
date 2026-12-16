@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">MallCore Radio</string>
+    <string name="title_activity_main">MallCore Radio</string>
+    <string name="package_name">com.mallsoft.radio</string>
+    <string name="custom_url_scheme">com.mallsoft.radio</string>
+</resources>

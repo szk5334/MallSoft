@@ -8,3 +8,6 @@ mallsort/MallSort.html
 mallsort/app/
 mallsort/dist/
 _site/
+# MallCore Radio: dependencies and Android build output (radio/android/.gitignore has the rest)
+radio/node_modules/
+radio/android/local.properties

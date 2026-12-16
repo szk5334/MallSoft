@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>MallCore Radio</title>
+<link rel="stylesheet" href="radio.css">
+</head>
+<body>
+<main class="window">
+  <header class="titlebar">MallCore Radio</header>
+  <section class="body">
+    <div class="display field" aria-live="polite">
+      <div id="title" class="title">&nbsp;</div>
+      <div id="artist" class="artist">&nbsp;</div>
+    </div>
+    <button id="play" class="btn big" disabled aria-label="Play">▶</button>
+    <button id="update" class="btn" hidden></button>
+  </section>
+  <footer class="status" id="version"></footer>
+</main>
+<script src="radio.js"></script>
+</body>
+</html>
