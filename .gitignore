@@ -1,0 +1,10 @@
+__pycache__/
+# made by mallsort/tools/build.py
+mallsort/index.html
+mallsort/game.js
+mallsort/sw.js
+mallsort/manifest.webmanifest
+mallsort/Stockroom.html
+mallsort/app/
+mallsort/dist/
+_site/

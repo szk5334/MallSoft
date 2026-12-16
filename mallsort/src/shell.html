@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Stockroom</title>
+<meta name="claude:search" content="Stockroom is a one-screen warehouse sorting game. Put each delivery away on a seven by seven floor of tile piles, then fill customers&#39; orders before they run out of patience; tidy floors sparkle and pay stars. Windows 95 windows in Catppuccin Mocha colors over flower papers. A shop-keeping puzzle in the style of a warehouse organizer.">
+<style>
+/*STYLE*/
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<canvas id="mv" aria-hidden="true"></canvas>
+<canvas id="mm" aria-label="Scroll the floor"></canvas>
+<div id="fx" aria-hidden="true"></div>
+<div id="hud"><div id="bar"><div id="phase" class="pill">Delivery</div><div id="stars" class="pill">★ 0</div><div id="sea" class="pill hidden" aria-label="Season"></div><div id="combo" class="pill hidden" aria-label="Perfect services in a row"></div><div id="clkW" class="sp"><i></i><div id="clk" class="pill" aria-label="Time played"></div></div><button id="phoB" aria-label="Photo"><svg class="ic i-camera" data-i="camera" viewBox="0 0 100 100" aria-hidden="true"><use href="#ic-camera"/></svg></button><button id="stoB" class="hidden" aria-label="Store"><svg class="ic i-cart" data-i="cart" viewBox="0 0 100 100" aria-hidden="true"><use href="#ic-cart"/></svg></button><button id="menuB" aria-label="Menu">☰</button></div></div>
+<canvas id="rb" aria-hidden="true"></canvas>
+<div id="dock"><div id="tools"><button id="callB" aria-label="Orders"><svg class="ic i-orders" data-i="orders" viewBox="0 0 100 100" aria-hidden="true"><use href="#ic-orders"/></svg></button><button id="boxB" aria-label="Delivery box"><svg class="ic i-box" data-i="box" viewBox="0 0 100 100" aria-hidden="true"><use href="#ic-box"/></svg></button><div id="acts"><button id="bcnB" class="hidden" aria-label="Make a beacon">✦</button><button id="holdB" class="hidden" aria-label="Keep a pile where it is">✕</button><button id="rehB" class="hidden" aria-label="Rehome a color: tap a pile"><svg class="ic i-rehome" data-i="rehome" viewBox="0 0 100 100" aria-hidden="true"><use href="#ic-rehome"/></svg></button><button id="botB" class="hidden" aria-label="Robots on or off"></button><div id="chg"></div></div></div>
+<div id="pane"><div id="boardP" class="pan"></div><div id="tray" class="pan hidden"></div></div></div>
+<div id="bot"><div id="hand"></div><button id="act" class="big">Open Shop</button></div>
+<div id="pho" class="pan hidden"></div>
+<div id="ov" class="hidden"><div class="card" id="ovc"></div></div>
+<div id="mag" class="hidden"></div>
+<div id="stoV" class="hidden"></div>
+<div id="sto" class="pan hidden"></div>
+<div id="stoTip" class="hidden"></div>
+<canvas id="cf" aria-hidden="true"></canvas>
+<script>
+/*SCRIPT*/
+</script>
+</body>
+</html>

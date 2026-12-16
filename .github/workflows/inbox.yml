@@ -1,0 +1,41 @@
+# The fallback for working without a push: a tarball uploaded to inbox/ on main is unpacked over the repository as
+# plain files (.github/unpack-inbox.sh), committed, and deployed. See inbox/README.md.
+name: Inbox
+
+on:
+  push:
+    branches: [main]
+    paths: ['inbox/**.tar.gz']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: inbox
+  cancel-in-progress: false
+
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Unpack and commit
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          names=$(ls inbox/*.tar.gz 2>/dev/null | xargs -r -n1 basename | paste -sd, -)
+          bash .github/unpack-inbox.sh
+          git add -A
+          git diff --cached --stat | tail -1
+          git diff --cached --quiet || git commit -m "Inbox: unpack ${names:-nothing}"
+          git push origin HEAD:main
+
+  deploy:
+    needs: unpack
+    uses: ./.github/workflows/pages.yml

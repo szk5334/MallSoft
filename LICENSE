@@ -1,0 +1,19 @@
+MallSoft
+Copyright (c) 2026 Seth Thomas. All rights reserved.
+
+No part of this repository may be copied, modified, distributed or used
+without the copyright holder's written permission, except where a file or
+folder carries its own license:
+
+  mallsort/music/muzak, mallsort/music/jazz, mallsort/music/lofi,
+  mallsort/music/doppler
+      CC0 1.0 Universal (see mallsort/music/LICENSE)
+  mallsort/music/storm
+      contains material under CC BY 4.0 (see mallsort/music/storm/LICENSE)
+  mallsort/prints
+      public domain images (see mallsort/prints/LICENSE)
+
+The voice clips in mallsort/music/atc and mallsort/music/pa are not
+covered by any of these exceptions.
+
+Credits for all third-party material are in ATTRIBUTIONS.md.
