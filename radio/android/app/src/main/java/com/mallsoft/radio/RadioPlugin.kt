@@ -1,11 +1,14 @@
 package com.mallsoft.radio
 
 import android.content.ComponentName
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
@@ -82,8 +85,16 @@ class RadioPlugin : Plugin() {
         main.post { call.resolve(state()) }
     }
 
+    /** The first play asks for notifications, which carry the lock-screen and notification controls. */
     @PluginMethod
-    fun play(call: PluginCall) = withController(call) { it.play() }
+    fun play(call: PluginCall) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            ActivityCompat.requestPermissions(activity, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+        }
+        withController(call) { it.play() }
+    }
 
     @PluginMethod
     fun pause(call: PluginCall) = withController(call) { it.pause() }
