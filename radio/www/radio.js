@@ -1,6 +1,15 @@
 // The radio's screen: a remote control for the playback service, through the native Radio plugin.
 'use strict';
-const Radio = window.Capacitor.registerPlugin('Radio');
+// Calls go straight through Capacitor's native bridge, which the app injects into the page.
+const cap = window.Capacitor;
+const Radio = {
+  getState: () => cap.nativePromise('Radio', 'getState', {}),
+  play: () => cap.nativePromise('Radio', 'play', {}),
+  pause: () => cap.nativePromise('Radio', 'pause', {}),
+  appInfo: () => cap.nativePromise('Radio', 'appInfo', {}),
+  openUrl: options => cap.nativePromise('Radio', 'openUrl', options),
+  addListener: (event, fn) => cap.addListener('Radio', event, data => data && fn(data)),
+};
 const REPO = 'szk5334/MallSoft';
 const $ = id => document.getElementById(id);
 
