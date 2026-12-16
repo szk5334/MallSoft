@@ -4,6 +4,8 @@ import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import androidx.core.content.ContextCompat
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
@@ -18,11 +20,14 @@ import com.google.common.util.concurrent.ListenableFuture
 /**
  * The web screens' remote control: play, pause and what's playing, sent to and read from [RadioService]
  * through a Media3 controller. Every change in the player reaches the page as a "state" event.
+ * Capacitor runs plugin methods on a background thread, and a controller may only be used on the main thread,
+ * so every method that touches it moves there first.
  */
 @CapacitorPlugin(name = "Radio")
 class RadioPlugin : Plugin() {
     private var future: ListenableFuture<MediaController>? = null
     private var controller: MediaController? = null
+    private val main = Handler(Looper.getMainLooper())
 
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
@@ -61,17 +66,21 @@ class RadioPlugin : Plugin() {
     }
 
     private fun withController(call: PluginCall, action: (MediaController) -> Unit) {
-        val c = controller
-        if (c == null) {
-            call.reject("The radio is still starting")
-            return
+        main.post {
+            val c = controller
+            if (c == null) {
+                call.reject("The radio is still starting")
+            } else {
+                action(c)
+                call.resolve(state())
+            }
         }
-        action(c)
-        call.resolve(state())
     }
 
     @PluginMethod
-    fun getState(call: PluginCall) = call.resolve(state())
+    fun getState(call: PluginCall) {
+        main.post { call.resolve(state()) }
+    }
 
     @PluginMethod
     fun play(call: PluginCall) = withController(call) { it.play() }
