@@ -54,7 +54,7 @@ function floorShot(u, whole, o = {}) {
 }
 // a photo's size: twice the screen's CSS px (the screen's own sharpness on most phones)
 const PHOTO_U = 2;
-const photoName = whole => `Stockroom day ${dayNo()}${whole ? ' whole floor' : ''}`;
+const photoName = whole => `MallSort day ${dayNo()}${whole ? ' whole floor' : ''}`;
 
 // ---------- photo mode ----------
 function photoOpen() {
@@ -92,7 +92,7 @@ function shutter() {
 }
 function photoTake() {
   const whole = PHOTO.whole; shutter();
-  floorShot(PHOTO_U, whole).toBlob(b => { if (b) shareFile(b, photoName(whole) + '.png', 'Stockroom'); }, 'image/png');
+  floorShot(PHOTO_U, whole).toBlob(b => { if (b) shareFile(b, photoName(whole) + '.png', 'MallSort'); }, 'image/png');
 }
 on('#phoB', () => { if (REC) { recEnd(); return; } if (menuUp && ovOpen()) closeOv(); if (ovOpen()) return; photoOpen(); });
 
@@ -161,9 +161,9 @@ function momentCard() {
   ov(`<h2>${ic('camera')} ${m.name}</h2><p>${m.stamp}</p>
     <div class="row"><button id="mkP">${ic('camera')} Photo</button><button id="mkG">GIF of the glow</button><button class="big" id="mkX">Close</button></div>`);
   $('#mkX').onclick = closeOv;
-  $('#mkP').onclick = () => { sTick(); m.snap.toBlob(b => { if (b) shareFile(b, `Stockroom day ${m.day} ${m.kind}.png`, 'Stockroom'); }, 'image/png'); };
-  const gb = $('#mkG'), name = `Stockroom day ${m.day} ${m.kind}.gif`;
-  const ready = () => { gb.disabled = false; gb.innerHTML = `${ic('share')} Share the GIF <small>${mbText(m.gif.size)}</small>`; gb.onclick = () => { sTick(); shareFile(m.gif, name, 'Stockroom'); }; };
+  $('#mkP').onclick = () => { sTick(); m.snap.toBlob(b => { if (b) shareFile(b, `MallSort day ${m.day} ${m.kind}.png`, 'MallSort'); }, 'image/png'); };
+  const gb = $('#mkG'), name = `MallSort day ${m.day} ${m.kind}.gif`;
+  const ready = () => { gb.disabled = false; gb.innerHTML = `${ic('share')} Share the GIF <small>${mbText(m.gif.size)}</small>`; gb.onclick = () => { sTick(); shareFile(m.gif, name, 'MallSort'); }; };
   if (m.gif) ready();
   else gb.onclick = () => { sTick(); gb.disabled = true; gb.textContent = 'Making the GIF…'; momentGIF(m, () => { if (gb.isConnected) ready(); }); };
 }
@@ -236,10 +236,10 @@ function recStep(dt) {
 function recEnd() {
   const R = REC; REC = null; if (!R || !R.q) return;
   R.q.last.delay = Math.max(8, Math.round(R.t * 100) - Math.round(R.q.last.t0 * 100));
-  const blob = gifEnd(R.q), name = `Stockroom day ${R.day} ${R.whole ? 'whole floor' : 'floor'}.gif`, secs = Math.round(R.t);
+  const blob = gifEnd(R.q), name = `MallSort day ${R.day} ${R.whole ? 'whole floor' : 'floor'}.gif`, secs = Math.round(R.t);
   sChime();
   ov(`<h2>${ic('camera')} Your GIF</h2><p>${secs} s of ${R.whole ? 'the whole floor' : 'the floor'} · ${mbText(blob.size)}</p>
     <div class="row"><button class="big" id="rgS">${ic('share')} Share the GIF</button><button id="rgX">Close</button></div>`);
-  $('#rgS').onclick = () => { sTick(); shareFile(blob, name, 'Stockroom'); };
+  $('#rgS').onclick = () => { sTick(); shareFile(blob, name, 'MallSort'); };
   $('#rgX').onclick = closeOv;
 }

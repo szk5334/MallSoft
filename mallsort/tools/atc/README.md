@@ -75,7 +75,7 @@ Copy presets.json, change it, and pass `--presets mine.json` to keep your own se
 
 ## For the game
 
-Stockroom pre-renders the speech and keeps the radio live. Its Radio (☰ → Options) plays an exchange every 22–46 s,
+MallSort pre-renders the speech and keeps the radio live. Its Radio (☰ → Options) plays an exchange every 22–46 s,
 each transmission put on the radio afresh with these presets (view/atc.js is `Radio.transmission`, ported line for line).
 
 ```sh

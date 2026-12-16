@@ -126,7 +126,7 @@ function musNow() {
   const k = MP.els.length ? MP.els[MP.cur].dataset.song : null; if (!k) return;
   if (MP.hist[MP.hist.length - 1] !== k) { MP.hist.push(k); if (MP.hist.length > 60) MP.hist.shift(); }
   if (MPL.open && 'mediaSession' in navigator) {
-    try { navigator.mediaSession.metadata = new MediaMetadata({ title: songName(k), artist: songList(k), album: 'Stockroom', artwork: [{ src: 'app/icon-512.png', sizes: '512x512', type: 'image/png' }] }); } catch (e) { }
+    try { navigator.mediaSession.metadata = new MediaMetadata({ title: songName(k), artist: songList(k), album: 'MallSort', artwork: [{ src: 'app/icon-512.png', sizes: '512x512', type: 'image/png' }] }); } catch (e) { }
     navigator.mediaSession.playbackState = MPL.hold ? 'paused' : 'playing';
   }
   mpNowRefresh();

@@ -1,8 +1,8 @@
-# Stockroom (handoff; stripped by the deploy workflow)
+# MallSort (handoff; stripped by the deploy workflow)
 
 A Wilmot's Warehouse–style sorting game on one phone screen, for one player. It's built two ways from one source: the
 website (an installable web app that plays offline once visited; the claude.ai artifact is a copy of its files) and one
-self-contained `Stockroom.html` that plays from a file. The game as it is, with every number, is the claude.ai project
+self-contained `MallSort.html` that plays from a file. The game as it is, with every number, is the claude.ai project
 doc `claude/stockroom-spec.md`; where work stands is `claude/stockroom-handoff.md`.
 
 ## The source is `src`
@@ -106,9 +106,9 @@ main/hooks.js        window.__wh for the tests and tools; touching it wakes the 
 
 ## What the build writes
 `python3 tools/build.py [--site DIR]` (DIR: by default this folder, `mallsort/`):
-- `dist/Stockroom.html`: the single file (FILE true), the 36 papers built in at 120 × 168, its script and styles minified
+- `dist/MallSort.html`: the single file (FILE true), the 36 papers built in at 120 × 168, its script and styles minified
   with `npx esbuild@0.24.0`; the build prints its size by part.
-- In DIR: `index.html` (loads `game.js?v=BUILD`), `game.js`, `Stockroom.html` (☰ → Download the game), `app/*.png`,
+- In DIR: `index.html` (loads `game.js?v=BUILD`), `game.js`, `MallSort.html` (☰ → Download the game), `app/*.png`,
   `manifest.webmanifest` and `sw.js` (it keeps the page, the script, the icons, the papers in `prints/`, and each music
   track and radio clip the first time it plays). None of these are committed.
 - The Pages workflow (`.github/workflows/pages.yml`) builds on every push to `main` and publishes them with `prints/` and

@@ -76,7 +76,7 @@ async def main():
         async with pg.expect_download() as dl:
             await pg.click('#adG')
         f = await dl.value
-        c(f.suggested_filename == 'Stockroom Sea creatures done.gif', f'the second shares it ("{f.suggested_filename}")')
+        c(f.suggested_filename == 'MallSort Sea creatures done.gif', f'the second shares it ("{f.suggested_filename}")')
         await pg.click('#adX')
         # ---- papers: random everywhere, none repeated; each panel its own
         r = await g("""(()=>{const w=__wh,a=w.PAPER_AT,cs=getComputedStyle(document.documentElement);const v=k=>cs.getPropertyValue('--paper-'+k);

@@ -58,7 +58,7 @@ async def main():
         async with pg.expect_download() as dl:
             await pg.click('#phP')
         f = await dl.value
-        c(f.suggested_filename == 'Stockroom day 2.png', f'Take the photo saves "{f.suggested_filename}"')
+        c(f.suggested_filename == 'MallSort day 2.png', f'Take the photo saves "{f.suggested_filename}"')
         path = await f.path(); head = open(path, 'rb').read(8)
         c(head == b'\x89PNG\r\n\x1a\n', 'it is a PNG')
         await pg.click('#phX'); await pg.wait_for_timeout(200)
@@ -83,7 +83,7 @@ async def main():
         async with pg.expect_download() as dl:
             await pg.click('#phP')
         f = await dl.value
-        c(f.suggested_filename == 'Stockroom day 2 whole floor.png', f'the whole floor saves "{f.suggested_filename}"')
+        c(f.suggested_filename == 'MallSort day 2 whole floor.png', f'the whole floor saves "{f.suggested_filename}"')
         # robots out: Clunk on his square, and the photo's square still shows his head (the screen's doesn't, under him)
         h = await pg.evaluate("""(()=>{const w=__wh,G=w.G;w.setViewF(0);const q=w.sqOf(G.bot),x=w.kx(q),y=w.ky(q);G.bot.x=x+0.5;G.bot.y=y+0.5;
           const f=w.floorRect(),light=(c,x0,y0,s,d)=>{const a=c.getContext('2d').getImageData(Math.round(x0*d),Math.round(y0*d),Math.round(s*d),Math.round(s*d)).data;let n=0;for(let i=0;i<a.length;i+=4)if(a[i]>180&&a[i+1]>180&&a[i+2]>180)n++;return n};
@@ -165,7 +165,7 @@ async def main():
         async with pg.expect_download() as dl:
             await pg.click('#mkP')
         f = await dl.value
-        c(f.suggested_filename == 'Stockroom day 2 connected.png', f'Photo saves "{f.suggested_filename}"')
+        c(f.suggested_filename == 'MallSort day 2 connected.png', f'Photo saves "{f.suggested_filename}"')
         await pg.click('#mkG')
         await pg.wait_for_function("document.querySelector('#mkG')&&!document.querySelector('#mkG').disabled", timeout=60000)
         t = await pg.evaluate("document.querySelector('#mkG').textContent")
@@ -173,7 +173,7 @@ async def main():
         async with pg.expect_download() as dl:
             await pg.click('#mkG')
         f = await dl.value; data = open(await f.path(), 'rb').read()
-        c(f.suggested_filename == 'Stockroom day 2 connected.gif' and data[:6] == b'GIF89a', f'it saves "{f.suggested_filename}", a GIF')
+        c(f.suggested_filename == 'MallSort day 2 connected.gif' and data[:6] == b'GIF89a', f'it saves "{f.suggested_filename}", a GIF')
         frames = data.count(b'\x21\xf9\x04')
         c(frames >= 10, f'its frames: the moment played again ({frames} frames, {len(data) // 1024} kB, {m["dur"]:.1f} s)')
         await pg.click('#mkX')
@@ -206,7 +206,7 @@ async def main():
         async with pg.expect_download() as dl:
             await pg.click('#rgS')
         f = await dl.value; path = await f.path()
-        c(f.suggested_filename == 'Stockroom day 2 floor.gif' and open(path, 'rb').read(6) == b'GIF89a', f'Share the GIF saves "{f.suggested_filename}"')
+        c(f.suggested_filename == 'MallSort day 2 floor.gif' and open(path, 'rb').read(6) == b'GIF89a', f'Share the GIF saves "{f.suggested_filename}"')
         (w, h), n, secs = gif_info(path)
         fr = await pg.evaluate("__wh.floorRect()")
         c(w == round(7 * fr['s'] + 6) and abs(secs - 5) < 0.35, f'the floor on screen, 5 s ({w}×{h}, {n} frames, {secs:.2f} s)')
@@ -228,7 +228,7 @@ async def main():
             await pg.click('#rgS')
         f = await dl.value; (w, h), n, secs = gif_info(await f.path())
         ew = round(min(1, await pg.evaluate("__wh.REC_W") / (21 * fr['s'] + 6)) * (21 * fr['s'] + 6))
-        c(f.suggested_filename == 'Stockroom day 2 whole floor.gif' and w == ew and secs < 2.5, f'the whole floor: every bay ({w} px wide, {secs:.2f} s)')
+        c(f.suggested_filename == 'MallSort day 2 whole floor.gif' and w == ew and secs < 2.5, f'the whole floor: every bay ({w} px wide, {secs:.2f} s)')
         c(n > 3, f'Clunk at work: the frames change ({n} frames in {secs:.2f} s, {os.path.getsize(await f.path()) // 1024} kB)')
         await pg.click('#rgX')
         c(await pg.evaluate("__wh.REC===null"), 'nothing records once it is done')

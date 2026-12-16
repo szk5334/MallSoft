@@ -1,11 +1,11 @@
-# Builds Stockroom from src:   python3 tools/build.py [--site DIR]
+# Builds MallSort from src:   python3 tools/build.py [--site DIR]
 # The files in ORDER are joined inside one function scope (HANDOFF.md). Two builds come out of them; the game knows which
 # by FILE (main/app.js):
 # - the website, in DIR (by default this folder): index.html, game.js, app/*.png, manifest.webmanifest, sw.js (it keeps
 #   the page, the script, the icons and the flower papers, so the game plays with no connection once visited) and
-#   Stockroom.html (☰ → Download the game). The flower papers are prints/; the music is music/. Both are served from
+#   MallSort.html (☰ → Download the game). The flower papers are prints/; the music is music/. Both are served from
 #   beside the page.
-# - the single file, dist/Stockroom.html: everything built in (the papers small), no fetches, no music; its script and its
+# - the single file, dist/MallSort.html: everything built in (the papers small), no fetches, no music; its script and its
 #   styles minified with esbuild (names and spacing; the strings, the pictures' and icons' paths among them, unchanged).
 import base64, glob, io, json, os, re, shutil, subprocess, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -41,7 +41,7 @@ shell, css = read('shell.html'), read('style.css').rstrip()
 assert shell.count('/*STYLE*/') == 1 and shell.count('/*SCRIPT*/') == 1
 INLINE = '<script>\n/*SCRIPT*/\n</script>'
 assert INLINE in shell
-def head(p, extra): return p.replace('<title>Stockroom</title>', extra + '<title>Stockroom</title>', 1)
+def head(p, extra): return p.replace('<title>MallSort</title>', extra + '<title>MallSort</title>', 1)
 def esbuild(text, loader):
     r = subprocess.run(['npx', '--yes', ESBUILD, f'--loader={loader}', '--minify', '--charset=utf8', '--legal-comments=none']
                        + (['--target=es2020'] if loader == 'js' else []), input=text.encode(), capture_output=True)
@@ -69,32 +69,32 @@ assert '</script' not in script.lower()
 style = esbuild(css, 'css')
 one = head(shell, f'<meta name="theme-color" content="#313244">\n<link rel="icon" href="{icon("favicon.png")}">\n')
 one = one.replace('/*STYLE*/', style).replace(INLINE, '<script>' + script + '</script>')
-write(os.path.join(DIST, 'Stockroom.html'), one)
+write(os.path.join(DIST, 'MallSort.html'), one)
 # its size by part: the papers, the pictures' and icons' data and the favicon are left as they are
 size = lambda s: len(s.encode())
 data = sum(size(esbuild(read(p), 'js')) for p in ('data/icons.js', 'data/pictures.js'))
 favicon = size(icon('favicon.png'))
 parts_kb = {'code': size(script) - size(papers_js) - data, 'css': size(style), 'papers': size(papers_js), 'pictures + icons': data,
             'favicon': favicon, 'page': size(one) - size(script) - size(style) - favicon}
-print(f"built dist/Stockroom.html: {size(one):,} bytes ({len(small)} papers) = " + ', '.join(f'{k} {v / 1000:.1f} kB' for k, v in parts_kb.items()))
+print(f"built dist/MallSort.html: {size(one):,} bytes ({len(small)} papers) = " + ', '.join(f'{k} {v / 1000:.1f} kB' for k, v in parts_kb.items()))
 
 # ---- the website
 site = head(shell.replace('/*STYLE*/', css), '<meta name="theme-color" content="#313244">\n'
-    '<meta name="description" content="Stockroom: sort a one-screen warehouse, fill the orders, keep the floor tidy. Plays offline.">\n'
+    '<meta name="description" content="MallSort: sort a one-screen warehouse, fill the orders, keep the floor tidy. Plays offline.">\n'
     '<link rel="manifest" href="manifest.webmanifest">\n<link rel="icon" href="app/favicon.png">\n'
     '<link rel="apple-touch-icon" href="app/apple-touch-icon.png">\n<meta name="apple-mobile-web-app-capable" content="yes">\n'
-    '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">\n<meta name="apple-mobile-web-app-title" content="Stockroom">\n')
+    '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">\n<meta name="apple-mobile-web-app-title" content="MallSort">\n')
 js = f'game.js?v={BUILD}'
 site = site.replace(INLINE, f'<script src="{js}"></script>')
 write(os.path.join(SITE, 'index.html'), site)
-write(os.path.join(SITE, 'game.js'), '/* Stockroom: built from src by tools/build.py (do not edit here). */\n' + game)
-shutil.copy(os.path.join(DIST, 'Stockroom.html'), os.path.join(SITE, 'Stockroom.html'))
+write(os.path.join(SITE, 'game.js'), '/* MallSort: built from src by tools/build.py (do not edit here). */\n' + game)
+shutil.copy(os.path.join(DIST, 'MallSort.html'), os.path.join(SITE, 'MallSort.html'))
 os.makedirs(os.path.join(SITE, 'app'), exist_ok=True)
 for f in glob.glob(os.path.join(SRC, 'app', '*.png')):
     d = os.path.join(SITE, 'app', os.path.basename(f))
     if os.path.abspath(f) != os.path.abspath(d): shutil.copy(f, d)
 write(os.path.join(SITE, 'manifest.webmanifest'), json.dumps({
-    'name': 'Stockroom', 'short_name': 'Stockroom', 'id': './', 'start_url': './', 'scope': './',
+    'name': 'MallSort', 'short_name': 'MallSort', 'id': './', 'start_url': './', 'scope': './',
     'display': 'standalone', 'orientation': 'portrait', 'background_color': '#313244', 'theme_color': '#313244',
     'description': 'Sort a one-screen warehouse, fill the orders, keep the floor tidy.',
     'icons': [{'src': f'app/icon-{s}.png', 'sizes': f'{s}x{s}', 'type': 'image/png', 'purpose': 'any'} for s in (192, 512)] +
@@ -112,5 +112,5 @@ assert len(tracks) >= 47, 'no storm files found'
 tracks += [f'atc/{c:03d}' for c in sorted({c for x in json.loads(re.search(r'const ATC_X = (\[.*?\]);\n', game).group(1)) for c, q, h in x if c})]
 tracks += [f'pa/{i + 1:03d}' for i in range(len(re.search(r"const PA_LIVE = '([01]*)'", game).group(1)))]
 sw = read('sw.js').replace('/*BUILD*/', BUILD).replace('/*FILES*/', json.dumps(files, indent=1)).replace('/*TRACKS*/', json.dumps(tracks))
-write(os.path.join(SITE, 'sw.js'), '/* Stockroom: built from src/sw.js by tools/build.py (do not edit here). */\n' + sw)
+write(os.path.join(SITE, 'sw.js'), '/* MallSort: built from src/sw.js by tools/build.py (do not edit here). */\n' + sw)
 print(f'built the website in {SITE} (build {BUILD}; the offline copy holds {len(files)} files)')

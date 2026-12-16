@@ -79,7 +79,7 @@ function albFrame(g, u, i, st, t, tiles, hu) {
   g.fillStyle = '#11111b'; g.fillRect(0, 0, w, top);
   g.fillStyle = '#cdd6f4'; g.font = `700 ${16 * u}px system-ui,sans-serif`; g.textBaseline = 'middle';
   g.fillText(`${pageName(i)} · ${st.length} of ${PAGE_N}`, 12 * u, top / 2);
-  g.fillStyle = '#a6adc8'; g.font = `600 ${12 * u}px system-ui,sans-serif`; g.textAlign = 'right'; g.fillText('Stockroom album', w - 12 * u, top / 2); g.textAlign = 'left';
+  g.fillStyle = '#a6adc8'; g.font = `600 ${12 * u}px system-ui,sans-serif`; g.textAlign = 'right'; g.fillText('MallSort album', w - 12 * u, top / 2); g.textAlign = 'left';
   const on = t != null, fade = on ? Math.max(0, Math.min(1, (DONE_S - t) / 0.6)) : 0;
   // the moment: a rainbow band sweeps the page corner to corner in 1.4 s, each sticker it passes glowing in its own
   // color and popping; then the whole page shimmers through the rainbow, every sticker glowing, until it fades
@@ -134,7 +134,7 @@ function shareFile(blob, name, title) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
-function albShare(i) { sTick(); albCanvas(i, 3, null).toBlob(b => { if (b) shareFile(b, `Stockroom album ${pageName(i)}.png`, `Stockroom album: ${pageName(i)}`); }, 'image/png'); }
+function albShare(i) { sTick(); albCanvas(i, 3, null).toBlob(b => { if (b) shareFile(b, `MallSort album ${pageName(i)}.png`, `MallSort album: ${pageName(i)}`); }, 'image/png'); }
 
 // ---------- a page done ----------
 // the album opens at the page, the moment plays over it, then a card; Share makes the moment a GIF (drawn again
@@ -164,7 +164,7 @@ function pageDoneCard(i) {
   // made on the first tap, shared on a second: the share sheet takes only a fresh tap
   $('#adG').onclick = () => {
     const b = $('#adG'); sTick(); b.disabled = true; b.textContent = 'Making the GIF…';
-    doneGIF(i, blob => { b.disabled = false; b.innerHTML = `${ic('share')} Share the GIF <small>${mbText(blob.size)}</small>`; b.onclick = () => { sTick(); shareFile(blob, `Stockroom ${pageName(i)} done.gif`, `Stockroom: ${pageName(i)} done`); }; });
+    doneGIF(i, blob => { b.disabled = false; b.innerHTML = `${ic('share')} Share the GIF <small>${mbText(blob.size)}</small>`; b.onclick = () => { sTick(); shareFile(blob, `MallSort ${pageName(i)} done.gif`, `MallSort: ${pageName(i)} done`); }; });
   };
 }
 // the moment as a GIF: the frames drawn offscreen one at a time (a frame a tick, so the page stays responsive), one

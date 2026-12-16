@@ -100,7 +100,7 @@ async def main():
         await g("localStorage.setItem('stockroom.scape','clean')"); await pg.reload(); await pg.wait_for_function('!!window.__wh')
         if await pg.locator('#hX').count(): await pg.click('#hX')
         await pg.mouse.click(200, 300); await pg.wait_for_timeout(2500)
-        r = await g("(async()=>[__wh.SC!==__wh.MUSG.context,__wh.SFXG.context===__wh.SC,__wh.ATCG?__wh.ATCG.context===__wh.MUSG.context:true,__wh.SCAPE_AT,!!__wh.MP.playing,__wh.SC.baseLatency<=__wh.MUSG.context.baseLatency,/\\.audioWorklet|AudioWorkletNode\\(/.test(await (await fetch('stockroom/game.js')).text())])()")
+        r = await g("(async()=>[__wh.SC!==__wh.MUSG.context,__wh.SFXG.context===__wh.SC,__wh.ATCG?__wh.ATCG.context===__wh.MUSG.context:true,__wh.SCAPE_AT,!!__wh.MP.playing,__wh.SC.baseLatency<=__wh.MUSG.context.baseLatency,/\\.audioWorklet|AudioWorkletNode\\(/.test(await (await fetch('game.js')).text())])()")
         c(r == [True, True, True, 'clean', True, True, False], f"the effects and the music in contexts of their own, the music through Clean; no worklet anywhere in the game {r}")
         await g("__wh.setScape('mall')"); r = await g("__wh.SCAPE_AT")
         await pg.wait_for_function("__wh.SCAPE_AT==='mall'", timeout=5000)
