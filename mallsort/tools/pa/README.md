@@ -1,6 +1,6 @@
 # The PA's announcements
 
-Made-up overhead announcements for Stockroom's PA (☰ → Options → PA), spoken with Kokoro into clean clips. The game
+Made-up overhead announcements for MallSort's PA (☰ → Options → PA), spoken with Kokoro into clean clips. The game
 garbles them live (`src/view/pa.js`); nothing here changes how they sound in the game except the words.
 
 Needs the ATC tool's Kokoro model (`../atc/fetch_models.sh`) and its requirements.

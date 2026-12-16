@@ -40,7 +40,7 @@ jobs:
           set -euo pipefail
           mkdir -p _site/mallsort
           cd mallsort
-          cp -r index.html game.js sw.js manifest.webmanifest Stockroom.html app prints music ../_site/mallsort/
+          cp -r index.html game.js sw.js manifest.webmanifest MallSort.html app prints music ../_site/mallsort/
           cd ..
           cp LICENSE ATTRIBUTIONS.md _site/
           cat > _site/index.html <<'HTML'

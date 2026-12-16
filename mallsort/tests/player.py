@@ -23,7 +23,7 @@ async def main():
         r = await g("[document.querySelector('#mpE').textContent,document.querySelector('#mpD').textContent,parseFloat(document.querySelector('#mpP').style.width)]")
         c(r[0] != '0:00' or r[2] > 0, f"…its progress shows {r}")
         r = await g("(()=>{const ms=navigator.mediaSession,m=__wh.MP,k=m.els[m.cur].dataset.song;return[ms.metadata&&ms.metadata.title===__wh.songName(k),ms.metadata&&ms.metadata.artist,ms.metadata&&ms.metadata.album,ms.playbackState]})()")
-        c(r[0] and r[1] in ('Elevator', 'Jazz', 'LoFi', 'Doppler') and r[2:] == ['Stockroom', 'playing'], f"the phone's media controls get the song's name, its playlist and Stockroom {r}")
+        c(r[0] and r[1] in ('Elevator', 'Jazz', 'LoFi', 'Doppler') and r[2:] == ['MallSort', 'playing'], f"the phone's media controls get the song's name, its playlist and MallSort {r}")
         # the list: every song; a tap plays it, and the shuffle carries on after
         r = await g("[document.querySelectorAll('#mpList .mptr').length,document.querySelectorAll('#mpList h4').length,document.querySelector('#mpList .mptr.on').dataset.k===__wh.MP.els[__wh.MP.cur].dataset.song,document.querySelector('#mpList [data-k=\"jazz/08\"] span').textContent===__wh.SONG_TITLE['jazz/08'],document.querySelector('#mpList [data-k=\"muzak/27\"] span').textContent]")
         c(r == [216, 4, True, True, 'Walnut & Brass Clock'], f"Tracks: all 216 songs under their four playlists, each by its title (an & shows as one) {r}")

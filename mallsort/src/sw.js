@@ -1,4 +1,4 @@
-// Stockroom's offline copy (the website): everything the game needs, kept by the browser on the first visit, so once
+// MallSort's offline copy (the website): everything the game needs, kept by the browser on the first visit, so once
 // visited or installed it plays with no connection. The page and the game's script are fetched fresh while there's a
 // connection (a new build shows at once) and come from the copy when there isn't one, or when it's too slow to wait
 // for; the papers and icons come from the copy. Each build keeps its own copy and drops the old ones.

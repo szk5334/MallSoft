@@ -1,11 +1,11 @@
 # Playable offline, both ways: the website is an
 # installable web app (a manifest and a service worker that keeps a copy of everything, so once visited it plays with no
 # connection; ☰ → 📲 Install as an app where the browser offers it, a card on an iPhone; ☰ → 💾 Download the game), and
-# the build writes one self-contained Stockroom.html, minified, that plays from a file with no network at all. SR_SITE: the website's page (default http://localhost:8765/index.html); SR_FILE: the single file.
+# the build writes one self-contained MallSort.html, minified, that plays from a file with no network at all. SR_SITE: the website's page (default http://localhost:8765/index.html); SR_FILE: the single file.
 import os, json
 from lib import *
 SITE = os.environ.get('SR_SITE', 'http://localhost:8765/index.html')
-FILE = os.environ.get('SR_FILE', os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'dist', 'Stockroom.html'))
+FILE = os.environ.get('SR_FILE', os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'dist', 'MallSort.html'))
 MENU = "(()=>{document.querySelector('#menuB').click();return [!!document.querySelector('#mI'),!!document.querySelector('#mD'),document.querySelector('#mI')?.textContent||'',document.querySelector('#mD')?.textContent||'']})()"
 async def main():
     async with async_playwright() as p:
@@ -37,7 +37,7 @@ async def main():
         c(r[0] is False and r[1] is True and 'Download' in r[3], f"☰ has 💾 Download the game, and no Install while the browser doesn't offer it {r}")
         async with pg.expect_download() as dl: await pg.click('#mD')
         d = await dl.value
-        c(d.suggested_filename == 'Stockroom.html' and 'Stockroom.html' in await pg.inner_text('#ovc'), f"💾 saves Stockroom.html and says what it is {d.suggested_filename}")
+        c(d.suggested_filename == 'MallSort.html' and 'MallSort.html' in await pg.inner_text('#ovc'), f"💾 saves MallSort.html and says what it is {d.suggested_filename}")
         await g("__wh.closeOv()")
         await g("(()=>{const e=new Event('beforeinstallprompt');e.prompt=()=>{window.PROMPTED=1};e.userChoice=Promise.resolve({outcome:'accepted'});window.dispatchEvent(e)})()")
         r = await g(MENU)

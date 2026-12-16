@@ -1,14 +1,14 @@
 // ---------- the app: installing it, and the file to keep ----------
-// The game is built two ways (tools/build.py sets FILE): the website, an installable web app (stockroom.webmanifest;
+// The game is built two ways (tools/build.py sets FILE): the website, an installable web app (manifest.webmanifest;
 // sw.js keeps a copy of everything the game needs, so once visited or installed it plays with no connection),
-// and the single file (FILE), one self-contained Stockroom.html to save and open from your files, its flower papers built
+// and the single file (FILE), one self-contained MallSort.html to save and open from your files, its flower papers built
 // in. On the website ☰ shows:
 // - Install as an app: where the browser offers to install it (Chrome on Android: its own prompt), and on an iPhone or
 //   iPad, which has no prompt (a card says how: Share, then Add to Home Screen); never once it's installed.
 // - Download the game: the single file, to play from a computer's or Chromebook's files with no connection; it keeps
 //   its own save. Not on a phone (it can't open a saved page: there, installing is the way) nor in the installed app.
 // BUILD names the website's offline copy, so a new build replaces the old one on every phone.
-const FILE = false, BUILD = '2026-12-16.186', FILE_URL = 'Stockroom.html';
+const FILE = false, BUILD = '2026-12-16.187', FILE_URL = 'MallSort.html';
 let installAsk = null; // the browser's install prompt, kept until it's used
 if (!FILE) {
   addEventListener('beforeinstallprompt', e => { e.preventDefault(); installAsk = e; });
@@ -73,11 +73,11 @@ function installApp() {
     ask.userChoice.then(r => { if (r && r.outcome === 'accepted') installAsk = null; }).catch(() => { });
     return;
   }
-  ov(`<h2>${ic('install')} Install as an app</h2><p>In Safari, tap <b>Share</b> (the square with an arrow), then <b>Add to Home Screen</b>. Stockroom opens from there like an app and plays with no connection.</p><div class="row"><button class="big" id="iX">Back</button></div>`);
+  ov(`<h2>${ic('install')} Install as an app</h2><p>In Safari, tap <b>Share</b> (the square with an arrow), then <b>Add to Home Screen</b>. MallSort opens from there like an app and plays with no connection.</p><div class="row"><button class="big" id="iX">Back</button></div>`);
   $('#iX').onclick = showMenu;
 }
 function downloadFile() {
-  const a = document.createElement('a'); a.href = FILE_URL; a.download = 'Stockroom.html'; document.body.appendChild(a); a.click(); a.remove();
-  ov(`<h2>${ic('disk')} Stockroom.html</h2><p>Open it from your files to play with no connection. It keeps its own save.</p><div class="row"><button class="big" id="dX">Back</button></div>`);
+  const a = document.createElement('a'); a.href = FILE_URL; a.download = 'MallSort.html'; document.body.appendChild(a); a.click(); a.remove();
+  ov(`<h2>${ic('disk')} MallSort.html</h2><p>Open it from your files to play with no connection. It keeps its own save.</p><div class="row"><button class="big" id="dX">Back</button></div>`);
   $('#dX').onclick = showMenu;
 }
