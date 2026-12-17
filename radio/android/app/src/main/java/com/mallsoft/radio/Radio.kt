@@ -38,9 +38,6 @@ class Radio private constructor(context: Context) {
     var playing = false
         private set
     private val levels = FloatArray(3)
-    /** Whether the rain moves: its nearest patches orbiting, objects passing between it and the listener. */
-    var rainMotion = true
-        private set
     /** The soundscapes the music can play through (the game's), and the one it does. */
     val scapes: List<Scape>
     var scape: String = SCAPE_DEFAULT
@@ -61,8 +58,6 @@ class Radio private constructor(context: Context) {
             override fun onSongFailed(id: String) = main.post { failed(id) }.let { }
         })
         DEFAULTS.forEachIndexed { k, d -> levels[k] = prefs.getFloat(KEYS[k], d); engine.setLevel(k, levels[k]) }
-        rainMotion = prefs.getBoolean("rainMotion", true)
-        engine.setRainMotion(rainMotion)
         val sl = data.getJSONArray("scapes")
         scapes = (0 until sl.length()).map { sl.getJSONObject(it).let { s -> Scape(s.getString("id"), s.getString("name")) } }
         engine.setScapes(data.getString("scapeText"))
@@ -86,14 +81,6 @@ class Radio private constructor(context: Context) {
         levels[layer] = level.coerceIn(0f, 10f)
         prefs.edit().putFloat(KEYS[layer], levels[layer]).apply()
         engine.setLevel(layer, levels[layer])
-        changed()
-    }
-
-    fun setRainMotion(on: Boolean) {
-        if (on == rainMotion) return
-        rainMotion = on
-        prefs.edit().putBoolean("rainMotion", on).apply()
-        engine.setRainMotion(on)
         changed()
     }
 

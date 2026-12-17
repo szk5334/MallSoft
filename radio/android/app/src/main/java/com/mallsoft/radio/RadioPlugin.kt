@@ -72,7 +72,6 @@ class RadioPlugin : Plugin() {
             put("artist", song?.list ?: "")
             put("music", radio.level(Engine.MUSIC).toDouble())
             put("rain", radio.level(Engine.RAIN).toDouble())
-            put("rainMotion", radio.rainMotion)
             put("noise", radio.level(Engine.NOISE).toDouble())
             put("scape", radio.scape)
             put("scapes", JSArray().apply { radio.scapes.forEach { put(JSObject().put("id", it.id).put("name", it.name)) } })
@@ -121,17 +120,6 @@ class RadioPlugin : Plugin() {
         if (layer < 0 || level == null) { call.reject("Unknown layer or level"); return }
         main.post {
             radio.setLevel(layer, level)
-            call.resolve(state())
-        }
-    }
-
-    /** Whether the rain moves: on, true or false. */
-    @PluginMethod
-    fun setRainMotion(call: PluginCall) {
-        val on = call.getBoolean("on")
-        if (on == null) { call.reject("Missing on"); return }
-        main.post {
-            radio.setRainMotion(on)
             call.resolve(state())
         }
     }

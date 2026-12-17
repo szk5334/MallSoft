@@ -122,11 +122,10 @@ int main(int argc, char** argv) {
         writeF32(dir + "/out.f32", all);
         for (auto& [t, s] : log) std::printf("%.3f %s\n", t, s.c_str());
         std::printf("cpu %.6f\n", renderSecs / secs);
-    } else if (cmd == "rain") {   // rain secs motion mmh out.f32: the rain alone at a fixed weight, and its cost
+    } else if (cmd == "rain") {   // rain secs mmh out.f32: the rain alone at a fixed weight, and its cost
         double secs = std::atof(argv[2]);
         Rain rain(4321);
-        rain.setMotion(std::atoi(argv[3]) != 0);
-        rain.setRate(std::atof(argv[4]));
+        rain.setRate(std::atof(argv[3]));
         const int N = 192;
         std::vector<float> out(2 * N), all;
         double renderSecs = 0;
@@ -137,7 +136,7 @@ int main(int argc, char** argv) {
             renderSecs += std::chrono::duration<double>(std::chrono::steady_clock::now() - c0).count();
             all.insert(all.end(), out.begin(), out.end());
         }
-        writeF32(argv[5], all);
+        writeF32(argv[4], all);
         std::printf("%.6f\n", renderSecs / secs);
     } else if (cmd == "cpu") {   // cpu dir secs layers [scapes.txt id]: render cost alone, for the layers given (m, r, n)
         std::string dir = argv[2], layers = argv[4];

@@ -173,9 +173,6 @@ JNIEXPORT void JNICALL Java_com_mallsoft_radio_Engine_nativeSetLevel(JNIEnv*, jo
 }
 JNIEXPORT void JNICALL Java_com_mallsoft_radio_Engine_nativeSkip(JNIEnv*, jobject, jlong p) { host(p)->engine->skip(); }
 JNIEXPORT void JNICALL Java_com_mallsoft_radio_Engine_nativeDuck(JNIEnv*, jobject, jlong p, jfloat g) { host(p)->engine->setDuck(g); }
-JNIEXPORT void JNICALL Java_com_mallsoft_radio_Engine_nativeSetRainMotion(JNIEnv*, jobject, jlong p, jboolean on) {
-    host(p)->engine->setRainMotion(on);
-}
 JNIEXPORT void JNICALL Java_com_mallsoft_radio_Engine_nativeCue(JNIEnv* env, jobject, jlong p, jstring id, jstring uri, jfloat gain) {
     const char* a = env->GetStringUTFChars(id, nullptr);
     const char* b = env->GetStringUTFChars(uri, nullptr);

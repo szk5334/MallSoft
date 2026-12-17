@@ -22,8 +22,6 @@ class Engine(assets: AssetManager, seed: Int, private val listener: Listener) {
     fun cue(id: String, uri: String, gain: Float) = nativeCue(handle, id, uri, gain)
     fun skip() = nativeSkip(handle)
     fun duck(gain: Float) = nativeDuck(handle, gain)
-    /** The rain's orbits and moving objects; off, they ease to a stop. */
-    fun setRainMotion(on: Boolean) = nativeSetRainMotion(handle, on)
     /** The soundscapes the music can play through, as tools/radio-data.mjs writes them. */
     fun setScapes(text: String) = nativeSetScapes(handle, text)
     /** The one it plays through now; false if there's no such one. */
@@ -50,7 +48,6 @@ class Engine(assets: AssetManager, seed: Int, private val listener: Listener) {
     private external fun nativeCue(h: Long, id: String, uri: String, gain: Float)
     private external fun nativeSkip(h: Long)
     private external fun nativeDuck(h: Long, gain: Float)
-    private external fun nativeSetRainMotion(h: Long, on: Boolean)
     private external fun nativeSetScapes(h: Long, text: String)
     private external fun nativeSetScape(h: Long, id: String): Boolean
 

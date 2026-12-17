@@ -61,10 +61,7 @@ void Engine::pause() { playing_ = false; }
 void Engine::setLevel(Layer layer, float level) { level_[layer] = std::fmax(0.f, std::fmin(10.f, level)); if (level > 0) quiet_ = false; }
 void Engine::skip() { skip_ = true; }
 void Engine::setDuck(float gain) { duck_ = gain; }
-void Engine::setRainMotion(bool on) {
-    rainMotion_ = on;
-    if (rainReady_.load()) rain_->setMotion(on);
-}
+
 void Engine::cueMusic(const std::string& id, const std::string& uri, float gain) {
     std::lock_guard<std::mutex> lk(cueMu_);
     cues_.emplace_back(id, uri, gain);
@@ -330,7 +327,6 @@ double Engine::work() {
 
     if (level_[kRain].load() > 0 && !rainReady_.load()) {
         rain_.reset(new Rain((uint32_t) (rng_() * 4294967295.0) | 1u));
-        rain_->setMotion(rainMotion_.load());
         rainReady_ = true;
     }
     // the rain's weight follows the mood: heavier when it's wild

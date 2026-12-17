@@ -192,8 +192,8 @@ def main():
     # RMS for its spectrum), within 1 dB; its octave bands, against 1 kHz, within 2 dB of the design's v6 render
     # (docs/mallcore-rain-thunder-design.md)
     want = {125: 5.6, 250: 2.7, 500: 0.4, 1000: 0.0, 2000: 1.2, 4000: -1.9}
-    for motion in (1, 0):
-        cpu = float(run('rain', 60, motion, 8, os.path.join(tmp, 'rain.f32')))
+    for mmh in (8,):
+        cpu = float(run('rain', 60, mmh, os.path.join(tmp, 'rain.f32')))
         r = f32(os.path.join(tmp, 'rain.f32')).reshape(-1, 2)
         ok = bool(np.isfinite(r).all())
         lvl = db(float(np.sqrt(np.mean(r ** 2))), 1.0)
@@ -201,7 +201,7 @@ def main():
         band = lambda c: 10 * math.log10(float(P[(f >= c / 2 ** 0.5) & (f < c * 2 ** 0.5)].sum()))
         got = {c: band(c) - band(1000) for c in want}
         off = max(abs(got[c] - want[c]) for c in want)
-        name = 'moving' if motion else 'still'
+        name = f'{mmh} mm/h'
         check(f'rain {name}: level', ok and abs(lvl + 44.7) <= 1, f'{lvl:.1f} dBFS RMS')
         check(f'rain {name}: spectrum', off <= 2, 'octaves ' + ' '.join(f'{got[c]:+.1f}' for c in want) + f' (off by {off:.1f} dB at most)')
         print(f'  rain {name}: {100 * cpu:.3f}% of a core')

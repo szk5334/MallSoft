@@ -9,7 +9,6 @@ const Radio = {
   next: () => cap.nativePromise('Radio', 'next', {}),
   setLevel: (layer, level) => cap.nativePromise('Radio', 'setLevel', { layer, level }),
   setScape: id => cap.nativePromise('Radio', 'setScape', { id }),
-  setRainMotion: on => cap.nativePromise('Radio', 'setRainMotion', { on }),
   appInfo: () => cap.nativePromise('Radio', 'appInfo', {}),
   openUrl: options => cap.nativePromise('Radio', 'openUrl', options),
   addListener: (event, fn) => cap.addListener('Radio', event, data => data && fn(data)),
@@ -19,7 +18,6 @@ const $ = id => document.getElementById(id);
 
 let playing = false;
 const levels = { music: 5, rain: 0, noise: 0 };
-let motion = true;
 // the soundscapes, in the game's order, and the one the music plays through
 let scapes = [], scape = '';
 // Rain and Noise step by halves below 3, where they live; above it, and Music throughout, by ones (as in the game)
@@ -41,8 +39,6 @@ function show(s) {
     if (typeof s[k] === 'number') levels[k] = s[k];
     row.querySelector('.val').textContent = String(levels[k]);
   }
-  if (typeof s.rainMotion === 'boolean') motion = s.rainMotion;
-  showMotion();
   if (Array.isArray(s.scapes) && s.scapes.length) scapes = s.scapes;
   if (s.scape) scape = s.scape;
   const sc = scapes.find(x => x.id === scape);
@@ -65,17 +61,6 @@ for (const row of document.querySelectorAll('.level')) {
     });
   }
 }
-
-// Rain motion: on or off, pressed in when on
-function showMotion() {
-  const b = $('motion');
-  b.textContent = motion ? 'On' : 'Off';
-  b.setAttribute('aria-pressed', String(motion));
-}
-$('motion').addEventListener('click', () => {
-  motion = !motion; showMotion();
-  Radio.setRainMotion(motion).then(show, () => {});
-});
 
 // the soundscape row steps through them, round and round
 for (const b of $('scape').querySelectorAll('.step')) {

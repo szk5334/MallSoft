@@ -77,8 +77,6 @@ public:
     void cueMusic(const std::string& id, const std::string& uri, float gain);
     void skip();
     void setDuck(float gain);                  // another app speaking over it: the whole radio at this gain
-    void setRainMotion(bool on);               // the rain's orbits and moving objects
-    bool rainMotion() const { return rainMotion_.load(); }
     // the soundscapes the music can play through (tools/radio-data.mjs's text), then the one it plays through now:
     // the change is heard at once, the old one's room ringing out under the new; false if there's no such one
     void setScapes(const std::string& text);
@@ -146,7 +144,7 @@ private:
 
     // Rain: made by the worker the first time it's wanted
     std::unique_ptr<Rain> rain_;
-    std::atomic<bool> rainReady_{false}, rainMotion_{true};
+    std::atomic<bool> rainReady_{false};
 
     // Noise: each ear's loop, made by the worker the first time it's wanted
     std::vector<float> nzL_, nzR_;

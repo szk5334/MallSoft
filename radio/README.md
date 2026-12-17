@@ -11,7 +11,7 @@ engine on Android's audio thread.
   - `RadioService.kt` and `RadioPlayer.kt`: the playback service and the radio as Media3 sees it, for the lock-screen,
     notification and Bluetooth controls; audio focus and headphones coming out.
   - `RadioPlugin.kt`: the screens' remote control (play, pause, next, the volumes, state events, the installed
-    version, opening links, the soundscape, the rain's motion).
+    version, opening links, the soundscape).
   - `MainActivity.kt`: the WebView host.
 - `android/app/src/main/cpp/`: the sound engine.
   - `engine/`: plain C++, also built on Linux by the tests. `engine.cpp` mixes the music (two voices crossing ½ s

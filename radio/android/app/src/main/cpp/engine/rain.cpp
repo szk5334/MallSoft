@@ -20,7 +20,6 @@ constexpr Patch kPatch[Rain::kPatches] = {
 constexpr int kOrbiting = 3;                     // the nearest three orbit
 constexpr double kHissDist = 40, kHissFol = 6;
 constexpr double kDripRate = 0.25;               // eave drips a second
-constexpr double kMoveEase = 3;                  // seconds for motion to start or stop
 // the levels: the far field against the patches (the patches 9 dB under it), and the whole, so that the rain plays
 // as loud as the game's storm bed did (−28.9 LUFS times MUS_VOL)
 constexpr float kHiss = 0.00448f, kTex = 0.530f;
@@ -160,22 +159,20 @@ float Rain::hissSample(Src& s) {
 void Rain::control() {
     const double dt = (double) kCtl / kRate;
     t_ += dt;
-    move_ = motion_.load() ? std::fmin(1, move_ + dt / kMoveEase) : std::fmax(0, move_ - dt / kMoveEase);
-    tm_ += dt * move_;
     gust = gust_.at(t_);
     rt_ = rate_.load() * std::exp(0.22 * gust);
     gd = gdir0_ + gdir_.at(t_);
 
     for (auto& o : obj_) {
-        double rr = o.r0 * std::fmax(0.4, 1 + 0.175 * o.wobble.at(tm_));
-        double th = o.az0 + o.speed / o.r0 * tm_ + 0.3 * o.drift.at(tm_);
+        double rr = o.r0 * std::fmax(0.4, 1 + 0.175 * o.wobble.at(t_));
+        double th = o.az0 + o.speed / o.r0 * t_ + 0.3 * o.drift.at(t_);
         o.x = rr * std::sin(th); o.y = rr * std::cos(th);
     }
     for (int i = 0; i < kSrc; i++) {
         Src& s = src_[i];
         if (s.orbits) {
-            double rr = s.r0 * std::fmax(0.4, 1 + 0.1 * s.wobble.at(tm_));
-            double th = s.az0 + s.speed / s.r0 * tm_ + 0.3 * s.drift.at(tm_);
+            double rr = s.r0 * std::fmax(0.4, 1 + 0.1 * s.wobble.at(t_));
+            double th = s.az0 + s.speed / s.r0 * t_ + 0.3 * s.drift.at(t_);
             s.x = rr * std::sin(th); s.y = rr * std::cos(th);
         } else if (s.x == 0 && s.y == 0) {
             s.x = s.r0 * std::sin(s.az0); s.y = s.r0 * std::cos(s.az0);

@@ -8,8 +8,7 @@
 //   as noise: brown below 1 kHz, pink above, dulled by the air and the trees on the way.
 // - Four objects moving around the listener: two solid ones that cast a shadow (Maekawa, highs lost first) and reflect,
 //   and two porous ones, like a canopy, that only shade a little.
-// - The nearest three patches orbit, in opposite directions. Motion (the orbits and the objects) can be turned off;
-//   everything then eases to a stop where it is.
+// - The nearest three patches orbit, in opposite directions.
 // - Gusts: the rate swells by about a quarter every 10 to 30 s, more on the side the wind comes from.
 // - Eave drips: now and then a plink, or two or three in a row.
 // Every source is heard through a two-band gain (below and above 1 kHz) set every 64 frames from where it is and what
@@ -29,8 +28,6 @@ public:
     explicit Rain(uint32_t seed);
     // the rain rate, mm an hour (steady rain is about 8)
     void setRate(double mmh) { rate_ = (float) mmh; }
-    // the orbits and the moving objects; off, they ease to a stop where they are
-    void setMotion(bool on) { motion_ = on; }
     // n frames of stereo, added into out
     void render(float* out, int n);
 
@@ -83,13 +80,12 @@ private:
 
     Rng rng_;
     std::atomic<float> rate_{8};
-    std::atomic<bool> motion_{true};
     std::vector<float> tpl_;                        // [surface][size][variant][kTpl]
     Src src_[kSrc];
     Obj obj_[kObjs];
     Wave gust_, gdir_;
     double gdir0_ = 0;
-    double t_ = 0, tm_ = 0, move_ = 1;              // seconds heard, seconds moved, how much it moves now (0 to 1)
+    double t_ = 0;                                  // seconds heard
     double rt_ = 8, gust = 0, gd = 0;               // this control step's rain rate and gust
     int ctl_ = 0;                                   // frames into the control step
     std::vector<float> bus_;                        // each patch's impacts this step, and the drips'
