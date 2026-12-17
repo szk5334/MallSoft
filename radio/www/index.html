@@ -15,14 +15,24 @@
       <div id="title" class="title">&nbsp;</div>
       <div id="artist" class="artist">&nbsp;</div>
     </div>
-    <div class="row">
-      <button id="play" class="btn big" disabled aria-label="Play">▶</button>
-      <button id="next" class="btn big" disabled aria-label="Next">⏭</button>
+    <div class="row ctl">
+      <button id="up" class="btn thumb" disabled aria-pressed="false" aria-label="Thumbs up"></button>
+      <button id="back" class="btn" disabled aria-label="Back"></button>
+      <button id="play" class="btn play" disabled aria-label="Play"></button>
+      <button id="next" class="btn" disabled aria-label="Next"></button>
+      <button id="down" class="btn thumb" disabled aria-pressed="false" aria-label="Thumbs down"></button>
+    </div>
+    <div class="filters field">
+      <div class="chips" id="playlists"><span class="name">Playlists</span></div>
+      <div class="chips" id="tempos"><span class="name">Tempo</span></div>
+      <div class="chips" id="rated"><span class="name">Rated</span></div>
     </div>
     <div class="mix field">
       <div class="level" data-layer="music"><span class="name">Music</span><button class="btn step" data-d="-1" aria-label="Music down">−</button><span class="val"></span><button class="btn step" data-d="1" aria-label="Music up">+</button></div>
       <div class="level" data-layer="rain"><span class="name">Rain</span><button class="btn step" data-d="-1" aria-label="Rain down">−</button><span class="val"></span><button class="btn step" data-d="1" aria-label="Rain up">+</button></div>
       <div class="level" data-layer="noise"><span class="name">Noise</span><button class="btn step" data-d="-1" aria-label="Noise down">−</button><span class="val"></span><button class="btn step" data-d="1" aria-label="Noise up">+</button></div>
+      <div class="level" data-layer="atc"><span class="name">ATC</span><button class="btn step" data-d="-1" aria-label="ATC down">−</button><span class="val"></span><button class="btn step" data-d="1" aria-label="ATC up">+</button></div>
+      <div class="level" data-layer="pa"><span class="name">PA</span><button class="btn step" data-d="-1" aria-label="PA down">−</button><span class="val"></span><button class="btn step" data-d="1" aria-label="PA up">+</button></div>
       <div class="pick" id="scape"><span class="name">Sound</span><button class="btn step" data-d="-1" aria-label="Previous soundscape">◀</button><span class="val"></span><button class="btn step" data-d="1" aria-label="Next soundscape">▶</button></div>
     </div>
     <button id="update" class="btn" hidden></button>

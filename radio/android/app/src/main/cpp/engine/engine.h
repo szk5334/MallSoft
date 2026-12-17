@@ -26,6 +26,7 @@
 #include "rain.h"
 #include "ring.h"
 #include "scape.h"
+#include "speech.h"
 #include "source.h"
 
 namespace mc {
@@ -38,7 +39,7 @@ enum Event {
 };
 using EventSink = std::function<void(int event, const std::string& id)>;
 
-enum Layer { kMusic = 0, kRain = 1, kNoise = 2, kLayers = 3 };
+enum Layer { kMusic = 0, kRain = 1, kNoise = 2, kAtc = 3, kPa = 4, kLayers = 5 };
 
 struct Voice {
     enum State { Idle, Loading, Ready, Playing, Done };
@@ -46,6 +47,7 @@ struct Voice {
     Ring ring;
     std::atomic<int> st{Idle};
     std::atomic<bool> eof{false};
+    std::atomic<bool> drop{false};  // a song no longer wanted next: never started, freed once it's loaded
     // set before it's Ready
     std::unique_ptr<PcmSource> src;
     std::string id;
@@ -75,12 +77,20 @@ public:
     void setLevel(Layer layer, float level);   // 0 to 10, 5 the middle
     float level(Layer layer) const { return level_[layer].load(); }
     void cueMusic(const std::string& id, const std::string& uri, float gain);
+    // this song next, in place of any sent and not yet started
+    void replaceNext(const std::string& id, const std::string& uri, float gain);
+    // hand over to the next song (with the crossfade) as soon as it's ready
     void skip();
+    // how far into the song playing the music is, in seconds of the song
+    double songPos() const { return songPos_.load(std::memory_order_relaxed); }
     void setDuck(float gain);                  // another app speaking over it: the whole radio at this gain
     // the soundscapes the music can play through (tools/radio-data.mjs's text), then the one it plays through now:
     // the change is heard at once, the old one's room ringing out under the new; false if there's no such one
     void setScapes(const std::string& text);
     bool setScape(const std::string& id);
+    // ATC and the PA: their data (tools/radio-data.mjs's lines) and where their clips are (a folder's uri, ending in /);
+    // set once, before they play
+    void setSpeech(const std::string& text, const std::string& atcBase, const std::string& paBase);
 
     // the audio callback: n frames of stereo into out
     void render(float* out, int n);
@@ -96,11 +106,12 @@ public:
     int64_t frames() const { return now_.load(); }
     // what rendering has cost since the engine started: nanoseconds in each part, the frames and callbacks, and the
     // slowest callback (its nanoseconds and frames), for the Stats panel
-    enum Part { kPartMusic = 0, kPartScape, kPartRain, kPartNoise, kPartMix, kParts };
+    enum Part { kPartMusic = 0, kPartScape, kPartRain, kPartNoise, kPartSpeech, kPartMix, kParts };
     struct Stats { int64_t ns[kParts] = {}, total = 0, frames = 0, calls = 0, maxNs = 0, maxFrames = 0; };
     Stats stats() const;
-    // any voice still loading (for the tests)
+    // any voice still loading, and how many exchanges (kAtc) or announcements (kPa) have started (for the tests)
     bool loading() const;
+    int spoken(Layer layer) const { return (layer == kAtc ? atcS_ : paS_).started.load(); }
     // the rain's clock, in seconds (the tests run it on rendered frames instead of the wall)
     void setClock(std::function<double()> clock) { clock_ = std::move(clock); }
 
@@ -127,12 +138,12 @@ private:
     std::atomic<int64_t> now_{0};
 
     // the audio callback's own
-    std::vector<float> mus_, amb_, nz_;
+    std::vector<float> mus_, amb_, nz_, atc_, pa_;
     // its costs (stats())
     std::atomic<int64_t> costNs_[kParts] = {}, costTotal_{0}, costFrames_{0}, costCalls_{0}, costMaxNs_{0}, costMaxFrames_{0};
-    float lvl_[kLayers] = {0, 0, 0};       // the volumes, eased toward level_
+    float lvl_[kLayers] = {};              // the volumes, eased toward level_
     Env master_;                            // pausing: down over ⅓ s
-    bool wasPlaying_ = false, wasOn_[kLayers] = {false, false, false};
+    bool wasPlaying_ = false, wasOn_[kLayers] = {};
     Env bus_[kLayers];                      // each layer's fade-in after a pause or from 0
     Biquad musLp_[2], nzHp_[2], nzLp_[2];
     // the soundscape the music plays through, and up to two it left still ringing out (frames left in each)
@@ -149,10 +160,30 @@ private:
         std::atomic<int> started{0};        // counts the voices it started, for the worker's events
         std::atomic<int> last{-1};          // the one it started last
     } music_;
+    std::atomic<double> songPos_{0};
 
     // Rain: made by the worker the first time it's wanted
     std::unique_ptr<Rain> rain_;
+    Slowed rainSlow_;   // the rain read at its soundscape's speed
     std::atomic<bool> rainReady_{false};
+
+    // ATC and the PA: a voice each, playing one exchange or announcement made whole by the loader; the worker's timing
+    // (clock seconds when the next is due: −1 none yet, −2 one on its way) and its shuffled bags
+    struct Speaker {
+        Voice v{1 << 19};
+        double due = -1;
+        bool wasOn = false;
+        std::vector<int> bag;
+        int last = -1;
+        std::atomic<int> started{0};
+    } atcS_, paS_;
+    std::mutex speechMu_;
+    std::shared_ptr<const SpeechData> speech_;
+    std::string atcBase_, paBase_;
+    std::atomic<float> atcVol_{0}, paVol_{0};   // each one's gain at full (0 until its data is in)
+    void speakWork(Speaker& S, Layer layer, double now);
+    void speakRender(Speaker& S, Layer layer, float* bus, int n, int64_t t0);
+    bool speakLoad(Voice& v, const std::string& uri);
 
     // Noise: each ear's loop, made by the worker the first time it's wanted
     std::vector<float> nzL_, nzR_;

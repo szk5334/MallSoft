@@ -196,8 +196,143 @@ int main(int argc, char** argv) {
             writeF32(argv[5], out);
             std::printf("cpu %.6f\n", secs / (out.size() / 2 / 48000.0));
         }
+    } else if (cmd == "replace") {
+        // replace dir: songs a and b cued; at 3 s c replaces b (b already loaded); at 20 s d replaces the next and is
+        // skipped to at once; prints when each started
+        std::string dir = argv[2];
+        int64_t frame = 0;
+        std::vector<std::string> more = {"e", "f"};
+        size_t nextSong = 0;
+        Engine* E = nullptr;
+        std::mutex logMu;
+        std::vector<std::pair<double, std::string>> log;
+        auto sink = [&](int ev, const std::string& id) {
+            std::lock_guard<std::mutex> lk(logMu);
+            if (ev == kMusicStarted) log.push_back({frame / 48000.0, id});
+            if (ev == kMusicNeeded && nextSong < more.size()) { const std::string& s = more[nextSong++]; E->cueMusic(s, dir + "/" + s + ".f32", 1); }
+        };
+        Engine engine([](const std::string& uri) { return std::unique_ptr<PcmSource>(new FileSource(uri)); }, sink, 5);
+        E = &engine;
+        engine.setClock([&] { return frame / 48000.0; });
+        std::thread loader([&] { while (engine.load()) {} });
+        engine.cueMusic("a", dir + "/a.f32", 1); engine.cueMusic("b", dir + "/b.f32", 1);
+        engine.setLevel(kMusic, 5);
+        engine.play();
+        const int N = 960;
+        std::vector<float> out(2 * N);
+        bool did3 = false, did20 = false;
+        for (int64_t b = 0; frame < 40 * 48000; b++) {
+            if (b % 10 == 0) { engine.work(); while (engine.loading()) std::this_thread::sleep_for(std::chrono::milliseconds(1)); engine.work(); }
+            double t = frame / 48000.0;
+            if (!did3 && t >= 3) { did3 = true; engine.replaceNext("c", dir + "/c.f32", 1); }
+            if (!did20 && t >= 20) { did20 = true; engine.replaceNext("d", dir + "/d.f32", 1); engine.skip(); }
+            engine.render(out.data(), N);
+            frame += N;
+        }
+        engine.stop();
+        loader.join();
+        for (auto& [t, s] : log) std::printf("%.2f %s\n", t, s.c_str());
+    } else if (cmd == "place") {
+        // place scapes.txt id in.f32 out.f32: stereo rain placed in a soundscape (its walls, its room, its level)
+        std::ifstream f(argv[2]);
+        auto all = parseScapes(std::string((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>()));
+        const ScapeSpec* S = nullptr;
+        for (auto& x : all) if (x.id == argv[3]) S = &x;
+        if (!S) { std::fprintf(stderr, "no soundscape %s\n", argv[3]); return 2; }
+        RainPlace P(S->id, S->hasRoom ? &S->room : nullptr);
+        auto x = readF32(argv[4]);
+        auto c0 = std::chrono::steady_clock::now();
+        for (size_t i = 0; i + 2 * 960 <= x.size(); i += 2 * 960) P.run(x.data() + i, x.data() + i, 960);
+        double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - c0).count();
+        writeF32(argv[5], x);
+        std::printf("%.17g %.6f\n", P.rate(), secs / (x.size() / 2 / 48000.0));
+    } else if (cmd == "slowed") {
+        // slowed rate in.f32 out.f32: a stereo stream read slowed, in uneven reads
+        double rate = std::atof(argv[2]);
+        auto x = readF32(argv[3]);
+        size_t pos = 0;
+        Slowed s;
+        s.reserve(1024);
+        std::vector<float> out, buf(2 * 1024);
+        const int sizes[] = {192, 960, 7, 1024, 333};
+        for (int k = 0; out.size() / 2 < (size_t) ((x.size() / 2 - 2048) / rate); k++) {
+            int n = sizes[k % 5];
+            s.read([&](float* b, int m) { for (int i = 0; i < 2 * m && pos < x.size(); i++) b[i] += x[pos++]; }, buf.data(), n, rate);
+            out.insert(out.end(), buf.begin(), buf.begin() + 2 * n);
+        }
+        writeF32(argv[4], out);
+    } else if (cmd == "speak") {
+        // speak dir speech.txt secs: ATC and the PA alone at 5 (clips dir/atc/<nnn>.webm and dir/pa/<nnn>.webm, raw
+        // PCM), the engine's clock on rendered frames; prints when each started and the render's cost
+        std::string dir = argv[2];
+        std::ifstream f(argv[3]);
+        std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+        double secs = std::atof(argv[4]);
+        int64_t frame = 0;
+        Engine engine([](const std::string& uri) { return std::unique_ptr<PcmSource>(new FileSource(uri)); }, [](int, const std::string&) {}, 21);
+        engine.setClock([&] { return frame / 48000.0; });
+        engine.setSpeech(text, dir + "/atc/", dir + "/pa/");
+        std::thread loader([&] { while (engine.load()) {} });
+        engine.setLevel(kMusic, 0); engine.setLevel(kAtc, 5); engine.setLevel(kPa, 5);
+        engine.play();
+        const int N = 960;
+        std::vector<float> out(2 * N), all;
+        double renderSecs = 0;
+        int seen[2] = {0, 0};
+        for (int64_t b = 0; frame < secs * 48000; b++) {
+            if (b % 10 == 0) { engine.work(); while (engine.loading()) std::this_thread::sleep_for(std::chrono::milliseconds(1)); engine.work(); }
+            auto c0 = std::chrono::steady_clock::now();
+            engine.render(out.data(), N);
+            renderSecs += std::chrono::duration<double>(std::chrono::steady_clock::now() - c0).count();
+            all.insert(all.end(), out.begin(), out.end());
+            frame += N;
+            for (int k = 0; k < 2; k++) {
+                int s = engine.spoken(k ? kPa : kAtc);
+                if (s != seen[k]) { seen[k] = s; std::printf("%s %.2f\n", k ? "pa" : "atc", frame / 48000.0); }
+            }
+        }
+        engine.stop();
+        loader.join();
+        writeF32(dir + "/speak.f32", all);
+        std::printf("cpu %.6f\n", renderSecs / secs);
+    } else if (cmd == "atctx" || cmd == "atckeyed" || cmd == "paline" || cmd == "pa" || cmd == "down") {
+        // atctx data.txt q het seed sp24.f32|- out.f32: one transmission whole at 48 kHz
+        // atckeyed data.txt q het seed sp24.f32|- x.f32 tail.f32: before the chain, at 24 kHz
+        // paline seed feed sp8.f32 out.f32: the phone line at 8 kHz
+        // pa live seed feed sp.f32 out.f32: one announcement whole, stereo at 48 kHz
+        // down rate in.f32 out.f32: 48 kHz brought down
+        auto text = [](const char* path) { std::ifstream f(path); return std::string((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>()); };
+        auto f64to32 = [](const std::vector<double>& v) { return std::vector<float>(v.begin(), v.end()); };
+        if (cmd == "down") { writeF32(argv[4], downsample(readF32(argv[3]), std::atoi(argv[2]))); return 0; }
+        if (cmd == "paline" || cmd == "pa") {
+            const bool pa = cmd == "pa";
+            const int o = pa ? 1 : 0;
+            Rng r((uint32_t) std::strtoul(argv[2 + o], nullptr, 10));
+            Draws g([&] { return r(); });
+            auto sp = readF32(argv[4 + o]);
+            if (pa) {
+                std::vector<float> out;
+                paAnnounce(std::atoi(argv[2]) != 0, sp, g, out, std::atof(argv[4]));
+                writeF32(argv[6], out);
+            } else {
+                int pre;
+                writeF32(argv[5], f64to32(paLine(sp, g, std::atof(argv[3]), pre)));
+            }
+            return 0;
+        }
+        SpeechData D = parseSpeech(text(argv[2]));
+        Rng r((uint32_t) std::strtoul(argv[5], nullptr, 10));
+        Draws g([&] { return r(); });
+        std::vector<float> sp;
+        if (std::string(argv[6]) != "-") sp = readF32(argv[6]);
+        const std::vector<float>* spp = sp.empty() ? nullptr : &sp;
+        if (cmd == "atctx") writeF32(argv[7], f64to32(atcTransmission(D, spp, std::atof(argv[3]), std::atoi(argv[4]) != 0, g)));
+        else {
+            AtcKeyed K = atcTx(D, spp, std::atof(argv[3]), std::atoi(argv[4]) != 0, g);
+            writeF32(argv[7], f64to32(K.x)); writeF32(argv[8], f64to32(K.tail));
+        }
     } else {
-        std::fprintf(stderr, "usage: engine_test biquad|noise|rng|pan|env|mix|cpu|room|scape ...\n");
+        std::fprintf(stderr, "usage: engine_test biquad|noise|rng|pan|env|mix|cpu|room|scape|replace|place|slowed|rain|speak|atctx|atckeyed|paline|pa|down ...\n");
         return 2;
     }
     return 0;

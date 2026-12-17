@@ -2,10 +2,11 @@
 """MallCore Radio's engine tests, on Linux. Builds the engine with its test driver, then checks each piece against
 what it models: the biquads against scipy's Butterworth, the noise and the rng against the game's own JS (run in
 node), the panner and the crossfade against the Web Audio spec, the soundscapes (each room against the game's roomIR,
-each whole chain against a model of the game's Web Audio graph), the made rain (its level and spectrum against the
-design's), and the whole mix (song handovers, Rain, Noise, pausing) on real files. Ends with the render's CPU cost.
+each whole chain against a model of the game's Web Audio graph), ATC and the PA (against the game's own code, its Web
+Audio parts rendered in Chromium, on the same draws; and their schedule), the made rain (its level and spectrum against
+the design's; its placement in each soundscape against a model, and its slowing), and the whole mix (song handovers, Rain, Noise, pausing) on real files. Ends with the render's CPU cost.
 
-    python3 radio/engine-tests/run.py      (needs cmake, a C++17 compiler, ffmpeg, node, numpy, scipy)
+    python3 radio/engine-tests/run.py      (needs cmake, a C++17 compiler, ffmpeg, node, Playwright's Chromium, numpy, scipy)
 """
 import json, math, os, re, subprocess, sys, tempfile
 
@@ -171,12 +172,14 @@ def main():
     song = f32(os.path.join(tmp, 'song.f32')).reshape(-1, 2) * (0.18 * 0.2)
     song.astype(np.float32).tofile(os.path.join(tmp, 'song.f32'))
     print('soundscape cost, share of one core here:')
+    irs = {}
     for S in SC:
         ir = None
         if S.get('room'):
             js = json.loads(node(roomir + f'\nconst [l, r] = roomIR({json.dumps(S["room"])}, {FS}, 1.3);'
                                  '\nprocess.stdout.write(JSON.stringify([Array.from(l), Array.from(r)]));'))
             ir = np.array(js, dtype=np.float64)
+            irs[S['id']] = ir
             run('room', stxt, S['id'], ir.shape[1], os.path.join(tmp, 'room.f32'))
             c = f32(os.path.join(tmp, 'room.f32')).reshape(-1, 2).T
             e = db(float(np.max(np.abs(c - ir))), float(np.max(np.abs(ir))))
@@ -206,6 +209,132 @@ def main():
         check(f'rain {name}: spectrum', off <= 2, 'octaves ' + ' '.join(f'{got[c]:+.1f}' for c in want) + f' (off by {off:.1f} dB at most)')
         print(f'  rain {name}: {100 * cpu:.3f}% of a core')
 
+    # the rain placed in each soundscape (the placements Seth chose from clips, Dec 17): through its walls (Butterworth,
+    # scipy's), near mono in Forecast, its room's echo (the game's roomIR), back to the dry rain's level
+    PLACE = {'clean': (9000, 2, 0, 0, 0, 0), 'mall': (2500, 4, 0, 0, -8, -2.2), 'forecast': (1200, 4, 0, 0.85, 0, 1.4),
+             'lobby': (3000, 4, 150, 0, -11, 5), 'vapor': (6000, 4, 0, 0, -7, -1.6)}
+    rain = f32(os.path.join(tmp, 'rain.f32')).reshape(-1, 2)[:10 * FS].astype(np.float64)
+    rain.astype(np.float32).tofile(os.path.join(tmp, 'rain10.f32'))
+    print('rain placement cost, share of one core here:')
+    for sid, (lp, order, hp, mono, room_db, gain_db) in PLACE.items():
+        rate, cpu = map(float, run('place', stxt, sid, os.path.join(tmp, 'rain10.f32'), os.path.join(tmp, 'placed.f32')).split())
+        got = f32(os.path.join(tmp, 'placed.f32')).reshape(-1, 2)
+        y = signal.sosfilt(signal.butter(order, lp, 'low', fs=FS, output='sos'), rain, axis=0)
+        if hp: y = signal.sosfilt(signal.butter(2, hp, 'high', fs=FS, output='sos'), y, axis=0)
+        if mono: y = np.stack([(1 - mono / 2) * y[:, 0] + mono / 2 * y[:, 1], mono / 2 * y[:, 0] + (1 - mono / 2) * y[:, 1]], 1)
+        if room_db:
+            m = 0.5 * (y[:, 0] + y[:, 1])
+            y = y + np.stack([signal.fftconvolve(m, irs[sid][c])[:len(m)] for c in (0, 1)], 1) * 10 ** (room_db / 20)
+        want = y * 10 ** (gain_db / 20)
+        e = db(float(np.sqrt(np.mean((got - want) ** 2))), float(np.sqrt(np.mean(want ** 2))))
+        lvl = db(float(np.sqrt(np.mean(want[FS:] ** 2))), float(np.sqrt(np.mean(rain[FS:] ** 2))))
+        check(f'rain in {sid}', e < -80 and rate == (0.85 if sid == 'vapor' else 1) and abs(lvl) < 1,
+              f'{e:.1f} dB from the model, {lvl:+.1f} dB against the dry rain, speed {rate:g}')
+        print(f'  {sid:9s} {100 * cpu:.3f}%')
+    # Vapor's slowed rain: read in uneven pieces, it's the stream between its frames in a straight line
+    x = np.random.default_rng(3).standard_normal((2 * FS, 2)).astype(np.float32)
+    x.tofile(os.path.join(tmp, 'x2.f32'))
+    run('slowed', 0.85, os.path.join(tmp, 'x2.f32'), os.path.join(tmp, 'slow.f32'))
+    got = f32(os.path.join(tmp, 'slow.f32')).reshape(-1, 2)
+    p = np.arange(len(got)) * 0.85
+    want = np.stack([np.interp(p, np.arange(len(x)), x[:, c].astype(np.float64)) for c in (0, 1)], 1)
+    e = float(np.max(np.abs(got - want)))
+    check('rain slowed', len(got) > FS and e < 1e-5, f'{len(got)} frames, largest difference {e:g}')
+
+    # ATC and the PA against the game's own code (game.mjs: mallsort/src/view/atc.js and pa.js, the Web Audio parts in
+    # Chromium), on the same draws: a transmission before its radio chain and the PA's phone line exactly; a whole
+    # transmission, a lone mic click and a whole announcement (a live page, a recorded message) as Chromium renders them
+    stx = os.path.join(tmp, 'speech.txt')
+    open(stx, 'w').write(data['speechText'])
+    live = data['speechText'].split('\npa ')[1].split()[0]
+    rec = live.index('0') + 1
+    clip = lambda kind, n, rate, out: subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', os.path.join(GAME, f'music/{kind}/{n:03d}.webm'),
+                                                     '-f', 'f32le', '-ac', '1', '-ar', str(rate), out], check=True)
+    sp = lambda n: os.path.join(tmp, n)
+    clip('atc', 1, 24000, sp('atc24.f32')); clip('pa', 1, 8000, sp('pa8.f32')); clip('pa', rec, 24000, sp('pa24.f32'))
+    jobs = [dict(kind='atckeyed', sp=sp('atc24.f32'), q=0.8, het=True, seed=7, out=sp('js-x.f32'), out2=sp('js-tail.f32')),
+            dict(kind='paline', sp=sp('pa8.f32'), feed=1, seed=9, out=sp('js-line.f32')),
+            dict(kind='atctx', sp=sp('atc24.f32'), q=0.3, het=False, seed=11, secs=6, out=sp('js-atc.f32')),
+            dict(kind='atctx', sp=None, q=0.5, het=False, seed=12, secs=1, out=sp('js-click.f32')),
+            dict(kind='pa', sp=sp('pa8.f32'), live=True, feed=1, seed=13, secs=14, out=sp('js-pa-live.f32')),
+            dict(kind='pa', sp=sp('pa24.f32'), live=False, feed=0, seed=14, secs=30, out=sp('js-pa-rec.f32'))]
+    json.dump(jobs, open(sp('jobs.json'), 'w'))
+    subprocess.run(['node', os.path.join(HERE, 'game.mjs'), REPO, sp('jobs.json')], check=True)
+    run('atckeyed', stx, 0.8, 1, 7, sp('atc24.f32'), sp('n-x.f32'), sp('n-tail.f32'))
+    run('paline', 9, 1, sp('pa8.f32'), sp('n-line.f32'))
+    run('atctx', stx, 0.3, 0, 11, sp('atc24.f32'), sp('n-atc.f32'))
+    run('atctx', stx, 0.5, 0, 12, '-', sp('n-click.f32'))
+    run('pa', 1, 13, 1, sp('pa8.f32'), sp('n-pa-live.f32'))
+    run('pa', 0, 14, 0, sp('pa24.f32'), sp('n-pa-rec.f32'))
+
+    # Chromium renders in stereo (a transmission is the same on both sides) and in single precision, which the radio
+    # chain's filters carry to about −95 dB; the PA's convolver and compressor, to about −70 dB
+    def same(name, js, n, stereo, limit, chromium=True):
+        a, b = f32(sp(js)), f32(sp(n))
+        if stereo:
+            a, b = a.reshape(-1, 2), b.reshape(-1, 2)
+        elif chromium:
+            a = a.reshape(-1, 2)[:, 0]
+        m = min(len(a), len(b))
+        if limit is None:
+            e = float(np.max(np.abs(a[:m] - b[:m]))) if m else 1.0
+            check(name, m > 0 and e == 0 and len(a) == len(b), f'{m} samples, largest difference {e:g}')
+        else:
+            # past the shorter of the two: the end of the room's tail, which the engine lets go below −80 dB
+            peak = float(np.max(np.abs(a[:m])))
+            tail = float(np.max(np.abs(np.concatenate([a[m:].ravel(), b[m:].ravel()])))) if max(len(a), len(b)) > m else 0.0
+            e = db(float(np.max(np.abs(a[:m] - b[:m]))), peak)
+            check(name, e < limit and db(tail, peak) < -75, f'{e:.1f} dB from the game in Chromium')
+    same('atc before its radio chain', 'js-x.f32', 'n-x.f32', False, None, False)
+    same('atc squelch tail', 'js-tail.f32', 'n-tail.f32', False, None, False)
+    same('pa phone line', 'js-line.f32', 'n-line.f32', False, None, False)
+    same('atc transmission', 'js-atc.f32', 'n-atc.f32', False, -90)
+    same('atc mic click', 'js-click.f32', 'n-click.f32', False, -90)
+    same('pa live page', 'js-pa-live.f32', 'n-pa-live.f32', True, -60)
+    same('pa recorded message', 'js-pa-rec.f32', 'n-pa-rec.f32', True, -60)
+
+    # bringing a clip down from Android's 48 kHz to the game's 24 and 8 kHz: tones up to 0.375 of the new rate pass
+    # untouched, tones above its Nyquist are gone
+    for k, rate in [(2, 24000), (6, 8000)]:
+        t = np.arange(FS * 2) / FS
+        keep = [rate * f for f in (0.0125, 0.0417, 0.125, 0.25, 0.375)]
+        drop = rate * 0.62
+        x = sum(0.15 * np.sin(2 * np.pi * f * t) for f in keep) + 0.15 * np.sin(2 * np.pi * drop * t)
+        x.astype(np.float32).tofile(sp('d.f32'))
+        run('down', rate, sp('d.f32'), sp('dn.f32'))
+        y = f32(sp('dn.f32')).astype(np.float64)
+        tt = np.arange(len(y)) / rate
+        want = sum(0.15 * np.sin(2 * np.pi * f * tt) for f in keep)
+        mid = slice(rate // 4, len(y) - rate // 4)
+        e = db(float(np.max(np.abs(y[mid] - want[mid]))), 0.15)
+        check(f'down to {rate // 1000} kHz', len(y) == len(x) // k and e < -80, f'{e:.1f} dB from the ideal')
+
+    # the schedule, on four exchanges and three PA messages: the first ATC 4 to 12 s in, the first PA 30 to 90 s,
+    # then 22 to 46 s between transmissions (from one's end) and 2 to 5 minutes between messages
+    sd = os.path.join(tmp, 'sd')
+    os.makedirs(os.path.join(sd, 'atc')); os.makedirs(os.path.join(sd, 'pa'))
+    L = data['speechText'].split('\n')
+    xs = [l for l in L if l.startswith('atc_x ')][:4]
+    sub = [l for l in L if not l.startswith('atc_x ') and not l.startswith('pa ')] + xs + [f'pa {live[:3]} ' + L[-1].split()[2]]
+    open(os.path.join(sd, 'speech.txt'), 'w').write('\n'.join(sub))
+    used = sorted({int(v) for l in xs for v in l.split()[1::3] if int(v) > 0})
+    stereo = lambda kind, n: subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', os.path.join(GAME, f'music/{kind}/{n:03d}.webm'),
+                                             '-f', 'f32le', '-ac', '2', '-ar', str(FS), os.path.join(sd, kind, f'{n:03d}.webm')], check=True)
+    for n in used: stereo('atc', n)
+    for n in (1, 2, 3): stereo('pa', n)
+    log = run('speak', sd, os.path.join(sd, 'speech.txt'), 400).splitlines()
+    atc = [float(l.split()[1]) for l in log if l.startswith('atc ')]
+    pa = [float(l.split()[1]) for l in log if l.startswith('pa ')]
+    cpu = float([l for l in log if l.startswith('cpu')][0].split()[1])
+    out = f32(os.path.join(sd, 'speak.f32'))
+    ok = len(atc) >= 5 and 4 <= atc[0] <= 12.2 and all(22 <= b - a <= 46 + 40 for a, b in zip(atc, atc[1:]))
+    check('atc schedule', ok, 'starts ' + ' '.join(f'{v:g}' for v in atc) + ' s')
+    ok = len(pa) >= 2 and 30 <= pa[0] <= 90.2 and all(120 <= b - a <= 300 + 30 for a, b in zip(pa, pa[1:]))
+    check('pa schedule', ok, 'starts ' + ' '.join(f'{v:g}' for v in pa) + ' s')
+    check('speech: no clipping or NaN', bool(np.isfinite(out).all()) and float(np.max(np.abs(out))) <= 1.0,
+          f'peak {float(np.max(np.abs(out))):.3f}')
+    print(f'  ATC and PA at 5: {100 * cpu:.3f}% of a core')
+
     # the whole mix on real files: six songs cut to 12 s
     for i, n in enumerate('abcdef'):
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', os.path.join(GAME, f'music/doppler/{i + 1:02d}.webm'), '-t', '12',
@@ -229,6 +358,14 @@ def main():
     check('pause is silent', paused == 0, f'rms {paused:g} from 40.4 to 41.9 s')
     playing = rms(20, 39)
     check('playing is heard', playing > 0.01, f'rms {playing:.4f} ({20 * math.log10(playing):.1f} dBFS) from 20 to 39 s')
+
+    # the next song replaced (a filter or a thumb changed, ⏮, a song picked): the one waiting is dropped though already
+    # loaded, the new one comes next; replaced and skipped to, it starts as soon as it's loaded
+    log = [l.split() for l in run('replace', tmp).splitlines()]
+    order = [s for _, s in log]
+    at = {s: float(t) for t, s in log}
+    ok = order[:3] == ['a', 'c', 'd'] and 'b' not in order and 20 <= at['d'] <= 20.6
+    check('next song replaced', ok, ' '.join(f'{s} {t}' for t, s in log))
 
     # the render's cost alone (decoding is Android's, on its own threads), as a share of one core of this machine
     print('render cost, share of one core here:')

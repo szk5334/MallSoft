@@ -193,6 +193,15 @@ JNIEXPORT void JNICALL Java_com_mallsoft_radio_Engine_nativeCue(JNIEnv* env, job
     env->ReleaseStringUTFChars(uri, b);
     host(p)->wake();
 }
+JNIEXPORT void JNICALL Java_com_mallsoft_radio_Engine_nativeReplaceNext(JNIEnv* env, jobject, jlong p, jstring id, jstring uri, jfloat gain) {
+    const char* a = env->GetStringUTFChars(id, nullptr);
+    const char* b = env->GetStringUTFChars(uri, nullptr);
+    host(p)->engine->replaceNext(a, b, gain);
+    env->ReleaseStringUTFChars(id, a);
+    env->ReleaseStringUTFChars(uri, b);
+    host(p)->wake();
+}
+JNIEXPORT jdouble JNICALL Java_com_mallsoft_radio_Engine_nativeSongPos(JNIEnv*, jobject, jlong p) { return host(p)->engine->songPos(); }
 JNIEXPORT void JNICALL Java_com_mallsoft_radio_Engine_nativeSetScapes(JNIEnv* env, jobject, jlong p, jstring text) {
     const char* a = env->GetStringUTFChars(text, nullptr);
     host(p)->engine->setScapes(a);
@@ -203,6 +212,17 @@ JNIEXPORT jboolean JNICALL Java_com_mallsoft_radio_Engine_nativeSetScape(JNIEnv*
     bool ok = host(p)->engine->setScape(a);
     env->ReleaseStringUTFChars(id, a);
     return ok;
+}
+
+JNIEXPORT void JNICALL Java_com_mallsoft_radio_Engine_nativeSetSpeech(JNIEnv* env, jobject, jlong p, jstring text, jstring atcBase, jstring paBase) {
+    const char* a = env->GetStringUTFChars(text, nullptr);
+    const char* b = env->GetStringUTFChars(atcBase, nullptr);
+    const char* c = env->GetStringUTFChars(paBase, nullptr);
+    host(p)->engine->setSpeech(a, b, c);
+    env->ReleaseStringUTFChars(text, a);
+    env->ReleaseStringUTFChars(atcBase, b);
+    env->ReleaseStringUTFChars(paBase, c);
+    host(p)->wake();
 }
 
 }  // extern "C"

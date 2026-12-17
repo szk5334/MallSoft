@@ -3,7 +3,7 @@ package com.mallsoft.radio
 import android.content.res.AssetManager
 
 /**
- * The native sound engine (src/main/cpp): the music, Rain and Noise mixed on Android's audio thread. It plays the
+ * The native sound engine (src/main/cpp): the music, Rain, Noise, ATC and PA mixed on Android's audio thread. It plays the
  * songs it's sent, in order, and calls back from its own threads when one starts, when it has room for another and
  * when one couldn't be opened.
  */
@@ -20,7 +20,12 @@ class Engine(assets: AssetManager, seed: Int, private val listener: Listener) {
     fun pause() = nativePause(handle)
     fun setLevel(layer: Int, level: Float) = nativeSetLevel(handle, layer, level)
     fun cue(id: String, uri: String, gain: Float) = nativeCue(handle, id, uri, gain)
+    /** This song next, in place of any cued and not yet started. */
+    fun replaceNext(id: String, uri: String, gain: Float) = nativeReplaceNext(handle, id, uri, gain)
+    /** Hands over to the next song (with the crossfade) as soon as it's ready. */
     fun skip() = nativeSkip(handle)
+    /** How far into the song playing the music is, in seconds of the song. */
+    fun songPos(): Double = nativeSongPos(handle)
     fun duck(gain: Float) = nativeDuck(handle, gain)
     /**
      * The render's costs since the engine started: nanoseconds in the music, the soundscape, Rain, Noise and the mix,
@@ -31,6 +36,8 @@ class Engine(assets: AssetManager, seed: Int, private val listener: Listener) {
     fun setScapes(text: String) = nativeSetScapes(handle, text)
     /** The one it plays through now; false if there's no such one. */
     fun setScape(id: String) = nativeSetScape(handle, id)
+    /** The ATC exchanges and PA messages, as tools/radio-data.mjs writes them, and where their clips live. */
+    fun setSpeech(text: String, atcBase: String, paBase: String) = nativeSetSpeech(handle, text, atcBase, paBase)
     fun release() {
         if (handle != 0L) nativeDestroy(handle)
         handle = 0L
@@ -52,15 +59,20 @@ class Engine(assets: AssetManager, seed: Int, private val listener: Listener) {
     private external fun nativeSetLevel(h: Long, layer: Int, level: Float)
     private external fun nativeCue(h: Long, id: String, uri: String, gain: Float)
     private external fun nativeSkip(h: Long)
+    private external fun nativeReplaceNext(h: Long, id: String, uri: String, gain: Float)
+    private external fun nativeSongPos(h: Long): Double
     private external fun nativeDuck(h: Long, gain: Float)
     private external fun nativeStats(h: Long): LongArray
     private external fun nativeSetScapes(h: Long, text: String)
     private external fun nativeSetScape(h: Long, id: String): Boolean
+    private external fun nativeSetSpeech(h: Long, text: String, atcBase: String, paBase: String)
 
     companion object {
         const val MUSIC = 0
         const val RAIN = 1
         const val NOISE = 2
+        const val ATC = 3
+        const val PA = 4
         init { System.loadLibrary("radioengine") }
     }
 }

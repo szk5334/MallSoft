@@ -11,7 +11,7 @@ import com.google.common.util.concurrent.ListenableFuture
 
 /**
  * The radio as Media3 sees it, for the lock screen, the notification, Bluetooth and casting: the song playing and the
- * one after it, play, pause and next. Everything goes to [Radio]; nothing here plays sound.
+ * one after it, play, pause, next and back. Everything goes to [Radio]; nothing here plays sound.
  */
 class RadioPlayer(private val radio: Radio, private val focus: Focus) : SimpleBasePlayer(Looper.getMainLooper()) {
     /** Asked before playing (audio focus); told when the radio pauses. */
@@ -57,7 +57,10 @@ class RadioPlayer(private val radio: Radio, private val focus: Focus) : SimpleBa
     }
 
     override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> {
-        if (mediaItemIndex > 0) radio.next()
+        when (seekCommand) {
+            Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> radio.back()
+            else -> if (mediaItemIndex > 0) radio.next()
+        }
         return Futures.immediateVoidFuture()
     }
 
@@ -74,6 +77,8 @@ class RadioPlayer(private val radio: Radio, private val focus: Focus) : SimpleBa
             Player.COMMAND_STOP,
             Player.COMMAND_SEEK_TO_NEXT,
             Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
+            Player.COMMAND_SEEK_TO_PREVIOUS,
+            Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
             Player.COMMAND_GET_CURRENT_MEDIA_ITEM,
             Player.COMMAND_GET_TIMELINE,
             Player.COMMAND_GET_METADATA,
