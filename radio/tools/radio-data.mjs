@@ -1,6 +1,6 @@
-// Writes the radio's data from the game's own (mallsort/src/data/music.js and storm.js) into the app's assets as
-// radio-data.json: every song's id, title, playlist, gain, tempo and tempo group, the storm's recordings and the
-// soundscapes (data/scapes.js), the last as the lines the engine reads (cpp/engine/scape.h).
+// Writes the radio's data from the game's own (mallsort/src/data/music.js and scapes.js) into the app's assets as
+// radio-data.json: every song's id, title, playlist, gain, tempo and tempo group, and the soundscapes, the last also
+// as the lines the engine reads (cpp/engine/scape.h).
 // Run by `npm run sync` before every build.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const data = join(here, '..', '..', 'mallsort', 'src', 'data');
 const load = (file, name) => new Function(readFileSync(join(data, file), 'utf8') + `\nreturn ${name};`)();
-const PLAYLISTS = load('music.js', 'PLAYLISTS'), STORM = load('storm.js', 'STORM'), SCAPES = load('scapes.js', 'SCAPES');
+const PLAYLISTS = load('music.js', 'PLAYLISTS'), SCAPES = load('scapes.js', 'SCAPES');
 const TIER = { s: 'slow', m: 'mid', u: 'up' };
 
 const songs = [];
@@ -42,5 +42,5 @@ const scapeLines = S => {
 const scapes = SCAPES.map(S => ({ id: S.id, name: S.name }));
 const out = join(here, '..', 'android', 'app', 'src', 'main', 'assets', 'radio-data.json');
 mkdirSync(dirname(out), { recursive: true });
-writeFileSync(out, JSON.stringify({ songs, storm: STORM, scapes, scapeText: SCAPES.map(scapeLines).join('\n') }));
+writeFileSync(out, JSON.stringify({ songs, scapes, scapeText: SCAPES.map(scapeLines).join('\n') }));
 console.log(`radio-data.json: ${songs.length} songs`);

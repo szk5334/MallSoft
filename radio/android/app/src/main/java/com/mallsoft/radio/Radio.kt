@@ -52,12 +52,7 @@ class Radio private constructor(context: Context) {
             Song(s.getString("id"), s.getString("title"), s.getString("list"), s.getDouble("gain").toFloat(), s.getDouble("bpm"))
         }
         byId = songs.associateBy { it.id }
-        val st = data.getJSONObject("storm")
-        val claps = st.getJSONArray("claps")
-        val spots = DoubleArray(claps.length() * 2) { claps.getJSONArray(it / 2).getDouble(it % 2) }
-        val storm = Engine.Storm("asset:///music/storm/bed.webm", "asset:///music/storm/thunder.webm",
-            st.getDouble("bed"), st.getDouble("lufs"), st.getDouble("clapGain"), spots)
-        engine = Engine(app.assets, storm, System.nanoTime().toInt(), object : Engine.Listener {
+        engine = Engine(app.assets, System.nanoTime().toInt(), object : Engine.Listener {
             override fun onSongStarted(id: String) = main.post { started(id) }.let { }
             override fun onSongNeeded() = main.post { cueNext() }.let { }
             override fun onSongFailed(id: String) = main.post { failed(id) }.let { }
@@ -82,6 +77,8 @@ class Radio private constructor(context: Context) {
     fun duck(on: Boolean) = engine.duck(if (on) DUCK else 1f)
 
     fun level(layer: Int) = levels[layer]
+    /** The engine's render costs (Engine.stats). */
+    fun engineStats(): LongArray = engine.stats()
     fun setLevel(layer: Int, level: Float) {
         levels[layer] = level.coerceIn(0f, 10f)
         prefs.edit().putFloat(KEYS[layer], levels[layer]).apply()
@@ -141,7 +138,7 @@ class Radio private constructor(context: Context) {
     companion object {
         /** Where the songs are until the library downloads them: the game's own site. */
         const val MUSIC_BASE = "https://szk5334.github.io/MallSoft/mallsort/music/"
-        private val KEYS = arrayOf("music", "storm", "noise")
+        private val KEYS = arrayOf("music", "rain", "noise")
         private val DEFAULTS = floatArrayOf(5f, 0f, 0f)
         private val NEAR = ln(1.06) / ln(2.0)
         private const val DUCK = 0.2f

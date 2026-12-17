@@ -2,8 +2,8 @@
 """MallCore Radio's engine tests, on Linux. Builds the engine with its test driver, then checks each piece against
 what it models: the biquads against scipy's Butterworth, the noise and the rng against the game's own JS (run in
 node), the panner and the crossfade against the Web Audio spec, the soundscapes (each room against the game's roomIR,
-each whole chain against a model of the game's Web Audio graph), and the whole mix (song handovers, the storm, Noise,
-pausing) on real files. Ends with the render's CPU cost.
+each whole chain against a model of the game's Web Audio graph), the made rain (its level and spectrum against the
+design's), and the whole mix (song handovers, Rain, Noise, pausing) on real files. Ends with the render's CPU cost.
 
     python3 radio/engine-tests/run.py      (needs cmake, a C++17 compiler, ffmpeg, node, numpy, scipy)
 """
@@ -188,17 +188,31 @@ def main():
         check(f'soundscape {S["id"]}', e < -80, ('exact' if e < -300 else f'{e:.1f} dB') + ' from the model of the game\'s graph')
         print(f'  {S["id"]:9s} {100 * cpu:.3f}%')
 
-    # the whole mix on real files: six songs cut to 12 s, the storm's bed and thunder
+    # the made rain: as loud as the game's storm bed was (−28.9 LUFS × MUS_VOL, which is −43.8 LUFS: about −44.7 dBFS
+    # RMS for its spectrum), within 1 dB; its octave bands, against 1 kHz, within 2 dB of the design's v6 render
+    # (docs/mallcore-rain-thunder-design.md)
+    want = {125: 5.6, 250: 2.7, 500: 0.4, 1000: 0.0, 2000: 1.2, 4000: -1.9}
+    for mmh in (8,):
+        cpu = float(run('rain', 60, mmh, os.path.join(tmp, 'rain.f32')))
+        r = f32(os.path.join(tmp, 'rain.f32')).reshape(-1, 2)
+        ok = bool(np.isfinite(r).all())
+        lvl = db(float(np.sqrt(np.mean(r ** 2))), 1.0)
+        f, P = signal.welch(r.mean(1), FS, nperseg=8192)
+        band = lambda c: 10 * math.log10(float(P[(f >= c / 2 ** 0.5) & (f < c * 2 ** 0.5)].sum()))
+        got = {c: band(c) - band(1000) for c in want}
+        off = max(abs(got[c] - want[c]) for c in want)
+        name = f'{mmh} mm/h'
+        check(f'rain {name}: level', ok and abs(lvl + 44.7) <= 1, f'{lvl:.1f} dBFS RMS')
+        check(f'rain {name}: spectrum', off <= 2, 'octaves ' + ' '.join(f'{got[c]:+.1f}' for c in want) + f' (off by {off:.1f} dB at most)')
+        print(f'  rain {name}: {100 * cpu:.3f}% of a core')
+
+    # the whole mix on real files: six songs cut to 12 s
     for i, n in enumerate('abcdef'):
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', os.path.join(GAME, f'music/doppler/{i + 1:02d}.webm'), '-t', '12',
-                        '-f', 'f32le', '-ac', '2', '-ar', str(FS), os.path.join(tmp, f'{n}.f32')], check=True)
-    for n, t in [('bed', None), ('thunder', 130)]:
-        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', os.path.join(GAME, f'music/storm/{n}.webm'), *(['-t', str(t)] if t else []),
                         '-f', 'f32le', '-ac', '2', '-ar', str(FS), os.path.join(tmp, f'{n}.f32')], check=True)
     secs = 90
     log = run('mix', tmp, secs).splitlines()
     started = [(float(l.split()[0]), l.split()[1].split(':')[1]) for l in log if ' 1:' in l]
-    claps = int([l for l in log if l.startswith('claps')][0].split()[1])
     cpu = float([l for l in log if l.startswith('cpu')][0].split()[1])
     out = f32(os.path.join(tmp, 'out.f32')).reshape(-1, 2)
     ids = [s for _, s in started]
@@ -215,11 +229,10 @@ def main():
     check('pause is silent', paused == 0, f'rms {paused:g} from 40.4 to 41.9 s')
     playing = rms(20, 39)
     check('playing is heard', playing > 0.01, f'rms {playing:.4f} ({20 * math.log10(playing):.1f} dBFS) from 20 to 39 s')
-    check('thunder', claps >= 1, f'{claps} claps in {secs} s')
 
     # the render's cost alone (decoding is Android's, on its own threads), as a share of one core of this machine
     print('render cost, share of one core here:')
-    for layers, scape in [('m', 'clean'), ('mn', 'clean'), ('msn', 'clean'), ('msn', 'mall'), ('msn', 'vapor')]:
+    for layers, scape in [('m', 'clean'), ('mn', 'clean'), ('mrn', 'clean'), ('mrn', 'mall'), ('mrn', 'vapor')]:
         c = float(run('cpu', tmp, 120, layers, stxt, scape))
         print(f'  {layers:4s} {scape:6s} {100 * c:.3f}%')
 

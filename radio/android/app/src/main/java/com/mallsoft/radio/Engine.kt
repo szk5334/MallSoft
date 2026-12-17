@@ -3,21 +3,18 @@ package com.mallsoft.radio
 import android.content.res.AssetManager
 
 /**
- * The native sound engine (src/main/cpp): the music, Storm and Noise mixed on Android's audio thread. It plays the
+ * The native sound engine (src/main/cpp): the music, Rain and Noise mixed on Android's audio thread. It plays the
  * songs it's sent, in order, and calls back from its own threads when one starts, when it has room for another and
  * when one couldn't be opened.
  */
-class Engine(assets: AssetManager, storm: Storm, seed: Int, private val listener: Listener) {
+class Engine(assets: AssetManager, seed: Int, private val listener: Listener) {
     interface Listener {
         fun onSongStarted(id: String)
         fun onSongNeeded()
         fun onSongFailed(id: String)
     }
 
-    /** The storm's recordings: the bed's and the claps' files, the bed's length and loudness, the claps' gain and spots. */
-    class Storm(val bedUri: String, val thunderUri: String, val bedSecs: Double, val lufs: Double, val clapGain: Double, val claps: DoubleArray)
-
-    private var handle = nativeCreate(assets, storm.bedUri, storm.thunderUri, storm.bedSecs, storm.lufs, storm.clapGain, storm.claps, seed)
+    private var handle = nativeCreate(assets, seed)
 
     fun play() = nativePlay(handle)
     fun pause() = nativePause(handle)
@@ -25,6 +22,11 @@ class Engine(assets: AssetManager, storm: Storm, seed: Int, private val listener
     fun cue(id: String, uri: String, gain: Float) = nativeCue(handle, id, uri, gain)
     fun skip() = nativeSkip(handle)
     fun duck(gain: Float) = nativeDuck(handle, gain)
+    /**
+     * The render's costs since the engine started: nanoseconds in the music, the soundscape, Rain, Noise and the mix,
+     * then the total, the frames and callbacks, and the slowest callback's nanoseconds and frames.
+     */
+    fun stats(): LongArray = nativeStats(handle)
     /** The soundscapes the music can play through, as tools/radio-data.mjs writes them. */
     fun setScapes(text: String) = nativeSetScapes(handle, text)
     /** The one it plays through now; false if there's no such one. */
@@ -43,7 +45,7 @@ class Engine(assets: AssetManager, storm: Storm, seed: Int, private val listener
         }
     }
 
-    private external fun nativeCreate(assets: AssetManager, bedUri: String, thunderUri: String, bedSecs: Double, lufs: Double, clapGain: Double, claps: DoubleArray, seed: Int): Long
+    private external fun nativeCreate(assets: AssetManager, seed: Int): Long
     private external fun nativeDestroy(h: Long)
     private external fun nativePlay(h: Long)
     private external fun nativePause(h: Long)
@@ -51,12 +53,13 @@ class Engine(assets: AssetManager, storm: Storm, seed: Int, private val listener
     private external fun nativeCue(h: Long, id: String, uri: String, gain: Float)
     private external fun nativeSkip(h: Long)
     private external fun nativeDuck(h: Long, gain: Float)
+    private external fun nativeStats(h: Long): LongArray
     private external fun nativeSetScapes(h: Long, text: String)
     private external fun nativeSetScape(h: Long, id: String): Boolean
 
     companion object {
         const val MUSIC = 0
-        const val STORM = 1
+        const val RAIN = 1
         const val NOISE = 2
         init { System.loadLibrary("radioengine") }
     }

@@ -35,3 +35,6 @@ body{display:flex;align-items:center;justify-content:center;
 .level .name{font-size:20px;font-weight:700}
 .level .val{text-align:center;font-size:24px;font-weight:700;color:var(--accent);font-variant-numeric:tabular-nums}
 .step{min-height:56px;font-size:28px;padding:0}
+.stats{display:flex;flex-direction:column;gap:12px}
+.stats pre{margin:0;font:16px/1.45 ui-monospace,monospace;white-space:pre-wrap;color:var(--wtxt)}
+.stats .row .btn{flex:1;padding:0 8px}

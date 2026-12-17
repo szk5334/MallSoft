@@ -34,6 +34,7 @@ class RadioPlugin : Plugin() {
     private var controller: MediaController? = null
     private val main = Handler(Looper.getMainLooper())
     private val radio by lazy { Radio.of(context) }
+    private var stats: Stats? = null
     private val onRadio: () -> Unit = { notifyListeners("state", state(), true) }
 
     private val listener = object : Player.Listener {
@@ -71,7 +72,7 @@ class RadioPlugin : Plugin() {
             put("title", song?.title ?: "")
             put("artist", song?.list ?: "")
             put("music", radio.level(Engine.MUSIC).toDouble())
-            put("storm", radio.level(Engine.STORM).toDouble())
+            put("rain", radio.level(Engine.RAIN).toDouble())
             put("noise", radio.level(Engine.NOISE).toDouble())
             put("scape", radio.scape)
             put("scapes", JSArray().apply { radio.scapes.forEach { put(JSObject().put("id", it.id).put("name", it.name)) } })
@@ -112,15 +113,29 @@ class RadioPlugin : Plugin() {
     @PluginMethod
     fun next(call: PluginCall) = withController(call) { it.seekToNextMediaItem() }
 
-    /** A layer's volume: layer "music", "storm" or "noise", level 0 to 10. */
+    /** A layer's volume: layer "music", "rain" or "noise", level 0 to 10. */
     @PluginMethod
     fun setLevel(call: PluginCall) {
-        val layer = when (call.getString("layer")) { "music" -> Engine.MUSIC; "storm" -> Engine.STORM; "noise" -> Engine.NOISE; else -> -1 }
+        val layer = when (call.getString("layer")) { "music" -> Engine.MUSIC; "rain" -> Engine.RAIN; "noise" -> Engine.NOISE; else -> -1 }
         val level = call.getFloat("level")
         if (layer < 0 || level == null) { call.reject("Unknown layer or level"); return }
         main.post {
             radio.setLevel(layer, level)
             call.resolve(state())
+        }
+    }
+
+    /** The Stats panel's numbers since it was first opened or last reset (Stats). */
+    @PluginMethod
+    fun getStats(call: PluginCall) {
+        main.post { call.resolve(JSObject((stats ?: Stats(context, radio).also { stats = it }).read().toString())) }
+    }
+
+    @PluginMethod
+    fun resetStats(call: PluginCall) {
+        main.post {
+            (stats ?: Stats(context, radio).also { stats = it }).reset()
+            call.resolve()
         }
     }
 
