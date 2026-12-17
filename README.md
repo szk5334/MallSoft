@@ -8,4 +8,4 @@ https://szk5334.github.io/MallSoft/mallsort/ and offline once visited.
   `python3 tests/<suite>.py` (Playwright; `SR_URL` defaults to `http://localhost:8765/index.html`).
 - Code notes: `mallsort/HANDOFF.md`.
 
-License: all rights reserved, with exceptions for some media; see [LICENSE](LICENSE) and [ATTRIBUTIONS.md](ATTRIBUTIONS.md).
+License: GPL-3.0, with some media under their own terms and the names reserved; see [ATTRIBUTIONS.md](ATTRIBUTIONS.md), [LICENSE](LICENSE) and [TRADEMARKS.md](TRADEMARKS.md).
