@@ -25,6 +25,10 @@ class Engine(assets: AssetManager, storm: Storm, seed: Int, private val listener
     fun cue(id: String, uri: String, gain: Float) = nativeCue(handle, id, uri, gain)
     fun skip() = nativeSkip(handle)
     fun duck(gain: Float) = nativeDuck(handle, gain)
+    /** The soundscapes the music can play through, as tools/radio-data.mjs writes them. */
+    fun setScapes(text: String) = nativeSetScapes(handle, text)
+    /** The one it plays through now; false if there's no such one. */
+    fun setScape(id: String) = nativeSetScape(handle, id)
     fun release() {
         if (handle != 0L) nativeDestroy(handle)
         handle = 0L
@@ -47,6 +51,8 @@ class Engine(assets: AssetManager, storm: Storm, seed: Int, private val listener
     private external fun nativeCue(h: Long, id: String, uri: String, gain: Float)
     private external fun nativeSkip(h: Long)
     private external fun nativeDuck(h: Long, gain: Float)
+    private external fun nativeSetScapes(h: Long, text: String)
+    private external fun nativeSetScape(h: Long, id: String): Boolean
 
     companion object {
         const val MUSIC = 0

@@ -17,6 +17,7 @@ import kotlin.math.min
  * double time count as the same), or the nearest in tempo when none is that close.
  */
 class Radio private constructor(context: Context) {
+    class Scape(val id: String, val name: String)
     class Song(val id: String, val title: String, val list: String, val gain: Float, val bpm: Double)
 
     private val app = context.applicationContext
@@ -37,6 +38,10 @@ class Radio private constructor(context: Context) {
     var playing = false
         private set
     private val levels = FloatArray(3)
+    /** The soundscapes the music can play through (the game's), and the one it does. */
+    val scapes: List<Scape>
+    var scape: String = SCAPE_DEFAULT
+        private set
     private val listeners = mutableListOf<() -> Unit>()
 
     init {
@@ -58,6 +63,11 @@ class Radio private constructor(context: Context) {
             override fun onSongFailed(id: String) = main.post { failed(id) }.let { }
         })
         DEFAULTS.forEachIndexed { k, d -> levels[k] = prefs.getFloat(KEYS[k], d); engine.setLevel(k, levels[k]) }
+        val sl = data.getJSONArray("scapes")
+        scapes = (0 until sl.length()).map { sl.getJSONObject(it).let { s -> Scape(s.getString("id"), s.getString("name")) } }
+        engine.setScapes(data.getString("scapeText"))
+        scape = prefs.getString("scape", SCAPE_DEFAULT)!!
+        if (!engine.setScape(scape)) { scape = SCAPE_DEFAULT; engine.setScape(scape) }
         cueNext()
         cueNext()
     }
@@ -76,6 +86,13 @@ class Radio private constructor(context: Context) {
         levels[layer] = level.coerceIn(0f, 10f)
         prefs.edit().putFloat(KEYS[layer], levels[layer]).apply()
         engine.setLevel(layer, levels[layer])
+        changed()
+    }
+
+    fun setScape(id: String) {
+        if (id == scape || !engine.setScape(id)) return
+        scape = id
+        prefs.edit().putString("scape", id).apply()
         changed()
     }
 
@@ -128,6 +145,7 @@ class Radio private constructor(context: Context) {
         private val DEFAULTS = floatArrayOf(5f, 0f, 0f)
         private val NEAR = ln(1.06) / ln(2.0)
         private const val DUCK = 0.2f
+        private const val SCAPE_DEFAULT = "mall"
 
         // how far apart two tempos are, in octaves, half and double time folded together (0 to ½)
         private fun gap(a: Double, b: Double): Double {

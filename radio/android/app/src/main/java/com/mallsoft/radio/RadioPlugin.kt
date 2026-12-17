@@ -13,6 +13,7 @@ import androidx.core.content.ContextCompat
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
@@ -72,6 +73,8 @@ class RadioPlugin : Plugin() {
             put("music", radio.level(Engine.MUSIC).toDouble())
             put("storm", radio.level(Engine.STORM).toDouble())
             put("noise", radio.level(Engine.NOISE).toDouble())
+            put("scape", radio.scape)
+            put("scapes", JSArray().apply { radio.scapes.forEach { put(JSObject().put("id", it.id).put("name", it.name)) } })
         }
     }
 
@@ -117,6 +120,17 @@ class RadioPlugin : Plugin() {
         if (layer < 0 || level == null) { call.reject("Unknown layer or level"); return }
         main.post {
             radio.setLevel(layer, level)
+            call.resolve(state())
+        }
+    }
+
+    /** The soundscape the music plays through: id, one of the state's scapes. */
+    @PluginMethod
+    fun setScape(call: PluginCall) {
+        val id = call.getString("id")
+        if (id == null || radio.scapes.none { it.id == id }) { call.reject("Unknown soundscape"); return }
+        main.post {
+            radio.setScape(id)
             call.resolve(state())
         }
     }

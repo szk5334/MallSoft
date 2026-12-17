@@ -191,5 +191,16 @@ JNIEXPORT void JNICALL Java_com_mallsoft_radio_Engine_nativeCue(JNIEnv* env, job
     env->ReleaseStringUTFChars(uri, b);
     host(p)->wake();
 }
+JNIEXPORT void JNICALL Java_com_mallsoft_radio_Engine_nativeSetScapes(JNIEnv* env, jobject, jlong p, jstring text) {
+    const char* a = env->GetStringUTFChars(text, nullptr);
+    host(p)->engine->setScapes(a);
+    env->ReleaseStringUTFChars(text, a);
+}
+JNIEXPORT jboolean JNICALL Java_com_mallsoft_radio_Engine_nativeSetScape(JNIEnv* env, jobject, jlong p, jstring id) {
+    const char* a = env->GetStringUTFChars(id, nullptr);
+    bool ok = host(p)->engine->setScape(a);
+    env->ReleaseStringUTFChars(id, a);
+    return ok;
+}
 
 }  // extern "C"

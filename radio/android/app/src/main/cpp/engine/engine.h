@@ -24,6 +24,7 @@
 
 #include "dsp.h"
 #include "ring.h"
+#include "scape.h"
 #include "source.h"
 
 namespace mc {
@@ -85,6 +86,10 @@ public:
     void cueMusic(const std::string& id, const std::string& uri, float gain);
     void skip();
     void setDuck(float gain);                  // another app speaking over it: the whole radio at this gain
+    // the soundscapes the music can play through (tools/radio-data.mjs's text), then the one it plays through now:
+    // the change is heard at once, the old one's room ringing out under the new; false if there's no such one
+    void setScapes(const std::string& text);
+    bool setScape(const std::string& id);
 
     // the audio callback: n frames of stereo into out
     void render(float* out, int n);
@@ -136,6 +141,12 @@ private:
     bool wasPlaying_ = false, wasOn_[kLayers] = {false, false, false};
     Env bus_[kLayers];                      // each layer's fade-in after a pause or from 0
     Biquad musLp_[2], nzHp_[2], nzLp_[2];
+    // the soundscape the music plays through, and up to two it left still ringing out (frames left in each)
+    std::unique_ptr<ScapeChain> scape_, ringing_[2];
+    int64_t ringLeft_[2] = {0, 0};
+    double musRate_ = 1;                    // the songs' speed under it
+    void adoptScape();
+    void retire(std::unique_ptr<ScapeChain>& c);
     // a group of voices taking turns: the music's two and the storm bed's two
     struct Group {
         std::vector<std::unique_ptr<Voice>> v;
@@ -162,6 +173,13 @@ private:
     std::vector<int> clapBag_;
     int clapLast_ = -1;
     double phase_[2];
+
+    // soundscapes between threads: the app's newest choice for the audio callback, and the ones the callback is done
+    // with, for the worker to free
+    std::mutex scapeMu_;
+    std::vector<ScapeSpec> scapes_;
+    std::atomic<ScapeChain*> nextScape_{nullptr};
+    std::atomic<ScapeChain*> spent_[8] = {};
 
     // the loader's jobs
     struct Job { Voice* v; std::string uri; double at; int event; };
