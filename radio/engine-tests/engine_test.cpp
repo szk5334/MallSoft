@@ -62,6 +62,8 @@ int main(int argc, char** argv) {
         writeF32(argv[5], x);
     } else if (cmd == "noise") {   // noise secs seed out
         writeF32(argv[4], noiseLoop(48000, std::atof(argv[2]), (uint32_t) std::strtoul(argv[3], nullptr, 10)));
+    } else if (cmd == "bed") {   // bed fan|hvac seed out: one ear's loop
+        writeF32(argv[4], bedLoop(std::string(argv[2]) == "hvac" ? kBedHvac : kBedBoxFan, (uint32_t) std::strtoul(argv[3], nullptr, 10)));
     } else if (cmd == "rng") {   // rng seed count
         Rng r((uint32_t) std::strtoul(argv[2], nullptr, 10));
         for (int i = 0, n = std::atoi(argv[3]); i < n; i++) std::printf("%.17g\n", r());
@@ -157,6 +159,8 @@ int main(int argc, char** argv) {
         if (layers.find('m') != std::string::npos) engine.setLevel(kMusic, 5);
         if (layers.find('r') != std::string::npos) engine.setLevel(kRain, 5);
         if (layers.find('n') != std::string::npos) engine.setLevel(kNoise, 5);
+        if (layers.find('f') != std::string::npos) engine.setLevel(kFan, 5);
+        if (layers.find('h') != std::string::npos) engine.setLevel(kHvac, 5);
         engine.play();
         const int N = 960;
         std::vector<float> out(2 * N);
@@ -332,7 +336,7 @@ int main(int argc, char** argv) {
             writeF32(argv[7], f64to32(K.x)); writeF32(argv[8], f64to32(K.tail));
         }
     } else {
-        std::fprintf(stderr, "usage: engine_test biquad|noise|rng|pan|env|mix|cpu|room|scape|replace|place|slowed|rain|speak|atctx|atckeyed|paline|pa|down ...\n");
+        std::fprintf(stderr, "usage: engine_test biquad|noise|bed|rng|pan|env|mix|cpu|room|scape|replace|place|slowed|rain|speak|atctx|atckeyed|paline|pa|down ...\n");
         return 2;
     }
     return 0;

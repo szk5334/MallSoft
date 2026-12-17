@@ -12,7 +12,7 @@ namespace {
 constexpr double kMusVol = 0.18;        // MUS_VOL: a song's gain at full, times its own
 constexpr double kBase = 2;             // MUS_BASE: a layer's gain at 5; level ÷ 5 × it
 constexpr double kMusTop = 9000;        // MUS_TOP: the low-pass on the music and the noise
-constexpr double kAmbFade = 4;          // AMB_FADE: Rain's and Noise's fade-in
+constexpr double kAmbFade = 4;          // AMB_FADE: Rain's, Noise's and the fans' fade-in
 constexpr double kMusFade = 1.5;        // the music's fade-in
 constexpr double kSongX = 0.5;          // MUS_SONG_X: song to song
 constexpr double kHush = 0.3;           // pausing's fade-out
@@ -32,7 +32,7 @@ constexpr double kSpeakFade = 0.05;    // a voice's layer coming on or off
 }  // namespace
 
 Engine::Engine(SourceMaker maker, EventSink sink, uint32_t seed)
-    : maker_(std::move(maker)), sink_(std::move(sink)), rng_(seed) {
+    : maker_(std::move(maker)), sink_(std::move(sink)), rng_(seed), breath_(seed ^ 0x9E3779B9u) {
     for (auto& l : level_) l.store(0);
     t0_ = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
     phase_[0] = rng_.in(0, 2 * kPi);
@@ -246,12 +246,13 @@ void Engine::renderMix(float* out, int n, int64_t c0) {
         return;
     }
 
-    const double fadeOf[kLayers] = {kMusFade, kAmbFade, kAmbFade, kSpeakFade, kSpeakFade};
+    const double fadeOf[kLayers] = {kMusFade, kAmbFade, kAmbFade, kSpeakFade, kSpeakFade, kAmbFade, kAmbFade};
     float from[kLayers], to[kLayers];
     bool any = false;
     for (int k = 0; k < kLayers; k++) {
         float target = level_[k].load();
         bool on = target > 0 && (k != kNoise || nzReady_.load()) && (k != kRain || rainReady_.load()) &&
+                  (k != kFan || beds_[kBedBoxFan].ready.load()) && (k != kHvac || beds_[kBedHvac].ready.load()) &&
                   ((k != kAtc && k != kPa) || atcVol_.load() > 0);
         if (on && !wasOn_[k]) bus_[k].ramp(0, 1, t0, (int64_t) (fadeOf[k] * fs));
         wasOn_[k] = on;
@@ -308,6 +309,16 @@ void Engine::renderMix(float* out, int n, int64_t c0) {
     lap(kPartNoise);
 
     const float duck = duck_.load(), atcVol = atcVol_.load(), paVol = paVol_.load();
+    const float br0 = breathGain_;
+    if (wasOn_[kHvac]) breathGain_ = breath_.step(n);
+    const float br1 = breathGain_;
+    // a bed's next frame, each ear (its filters are in its loop)
+    auto bed = [&](Bed b, float& l, float& r, float g) {
+        BedLoops& B = beds_[b];
+        l += B.ear[0][B.pos[0]] * g; r += B.ear[1][B.pos[1]] * g;
+        if (++B.pos[0] == kBedFrames) B.pos[0] = 0;
+        if (++B.pos[1] == kBedFrames) B.pos[1] = 0;
+    };
     for (int i = 0; i < n; i++) {
         const int64_t t = t0 + i;
         const float u = (float) (i + 1) / n;
@@ -323,6 +334,10 @@ void Engine::renderMix(float* out, int n, int64_t c0) {
             l += nzLp_[0].run(nzHp_[0].run(nz_[2 * i])) * gn;
             r += nzLp_[1].run(nzHp_[1].run(nz_[2 * i + 1])) * gn;
         }
+        if (wasOn_[kFan]) bed(kBedBoxFan, l, r, (from[kFan] + (to[kFan] - from[kFan]) * u) * bus_[kFan].value(t));
+        if (wasOn_[kHvac])
+            bed(kBedHvac, l, r,
+                (from[kHvac] + (to[kHvac] - from[kHvac]) * u) * bus_[kHvac].value(t) * (br0 + (br1 - br0) * u));
         if (wasOn_[kAtc]) { l += atc_[2 * i] * ga; r += atc_[2 * i + 1] * ga; }
         if (wasOn_[kPa]) { l += pa_[2 * i] * gp; r += pa_[2 * i + 1] * gp; }
         const float m = master_.value(t) * duck;
@@ -421,6 +436,13 @@ double Engine::work() {
         nzL_ = noiseLoop(kRate, kNoiseSecs[0], (uint32_t) (rng_() * 4294967295.0) | 1u);
         nzR_ = noiseLoop(kRate, kNoiseSecs[1], (uint32_t) (rng_() * 4294967295.0) | 1u);
         nzReady_ = true;
+    }
+    const Layer bedLayer[kBeds] = {kFan, kHvac};
+    for (int b = 0; b < kBeds; b++) {
+        if (level_[bedLayer[b]].load() <= 0 || beds_[b].ready.load()) continue;
+        for (int e = 0; e < 2; e++) beds_[b].ear[e] = bedLoop((Bed) b, (uint32_t) (rng_() * 4294967295.0) | 1u);
+        beds_[b].pos[1] = kBedFrames / 2;   // the ears' loops never turn over together
+        beds_[b].ready = true;
     }
     return 0.2;
 }
