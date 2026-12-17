@@ -320,6 +320,7 @@ function statsReport(s) {
     `${s.playing ? 'Playing' : 'Paused'}: ${s.levels}; sound ${s.scape}`,
     '',
     `App CPU: ${pct(s.appCpu)} of one core`,
+    ...(s.threads ? ['Busiest threads:', s.threads] : []),
     `Engine render: ${pct(s.engine)}`,
     `  music ${pct(s.music)}, soundscape ${pct(s.scapeCost)}`,
     `  rain ${pct(s.rain)}, noise ${pct(s.noise)}`,

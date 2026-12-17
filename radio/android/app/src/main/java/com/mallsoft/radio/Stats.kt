@@ -19,6 +19,7 @@ class Stats(private val context: Context, private val radio: Radio) {
     private var eng0 = LongArray(0)
     private var charge0 = 0L
     private var level0 = 0
+    private var threads0 = emptyMap<String, Long>()
 
     init { reset() }
 
@@ -28,6 +29,33 @@ class Stats(private val context: Context, private val radio: Radio) {
         eng0 = radio.engineStats()
         charge0 = charge()
         level0 = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        threads0 = threadTicks()
+    }
+
+    // each of the app's threads' CPU so far, in clock ticks (1/100 s), by tid and name, from /proc/self/task
+    private fun threadTicks(): Map<String, Long> {
+        val out = HashMap<String, Long>()
+        java.io.File("/proc/self/task").listFiles()?.forEach { t ->
+            try {
+                val stat = java.io.File(t, "stat").readText()
+                val name = stat.substring(stat.indexOf('(') + 1, stat.lastIndexOf(')'))
+                val f = stat.substring(stat.lastIndexOf(')') + 2).split(' ')
+                out[t.name + " " + name] = f[11].toLong() + f[12].toLong()
+            } catch (_: Exception) {}
+        }
+        return out
+    }
+
+    // the busiest threads since the reset, by name, each a share of one core
+    private fun busiest(wall: Double): String {
+        if (wall <= 0) return ""
+        val byName = HashMap<String, Long>()
+        for ((k, v) in threadTicks()) {
+            val d = v - (threads0[k] ?: 0L)
+            if (d > 0) byName.merge(k.substringAfter(' '), d, Long::plus)
+        }
+        return byName.entries.sortedByDescending { it.value }.take(8)
+            .joinToString("\n") { "  ${it.key}: ${"%.1f".format(it.value / wall)}%" }
     }
 
     // µAh left, where the phone reports it (0 where it doesn't)
@@ -49,6 +77,7 @@ class Stats(private val context: Context, private val radio: Radio) {
         return JSONObject().apply {
             put("secs", wall)
             put("appCpu", if (wall > 0) 100 * cpu / wall else 0.0)
+            put("threads", busiest(wall))
             put("engine", share(d[6]))
             put("music", share(d[0])); put("scapeCost", share(d[1])); put("rain", share(d[2])); put("noise", share(d[3])); put("speech", share(d[4])); put("mix", share(d[5]))
             put("callbacks", d[8])
