@@ -4,7 +4,8 @@ what it models: the biquads against scipy's Butterworth, the noise and the rng a
 node), the panner and the crossfade against the Web Audio spec, the soundscapes (each room against the game's roomIR,
 each whole chain against a model of the game's Web Audio graph), ATC and the PA (against the game's own code, its Web
 Audio parts rendered in Chromium, on the same draws; and their schedule), the made rain (its level and spectrum against
-the design's), and the whole mix (song handovers, Rain, Noise, pausing) on real files. Ends with the render's CPU cost.
+the design's), the fan beds (their loudness against Noise, their spectra against the clips picked, their loops), and
+the whole mix (song handovers, Rain, Noise, pausing) on real files. Ends with the render's CPU cost.
 
     python3 radio/engine-tests/run.py      (needs cmake, a C++17 compiler, ffmpeg, node, Playwright's Chromium, numpy, scipy)
 """
@@ -128,6 +129,32 @@ def main():
         same = len(c) == len(j)
         e = float(np.max(np.abs(c - j))) if same else float('inf')
         check(f'noise {secs} s', same and e == 0, f'{len(c)} samples, largest difference {e:g}')
+
+    # the fan beds: as loud as Noise at the same level (BS.1770 K-weighted, ungated: both are steady), each band's share
+    # of the power as in the clips Seth picked (radio-clips/tone-beds: box-2-more-hum, fan-4-hvac), and seamless loops
+    def lufs(x):
+        y = signal.lfilter([1.53512485958697, -2.69169618940638, 1.19839281085285], [1, -1.69065929318241, 0.73248077421585], x)
+        y = signal.lfilter([1, -2, 1], [1, -1.99004745483398, 0.99007225036621], y)
+        return -0.691 + 10 * math.log10(np.mean(y[FS:] ** 2))
+    run('noise', 23.3, 42, os.path.join(tmp, 'n.f32'))
+    n = f32(os.path.join(tmp, 'n.f32')).astype(np.float64) * 0.5403
+    for kind, hz in [('highpass', 20), ('lowpass', 9000)]:
+        n = signal.lfilter(*signal.butter(2, hz, kind, fs=FS), n)
+    ln = lufs(n)
+    edges = [0, 100, 300, 1000, 3000, FS / 2]
+    picked = {'fan': [-6.4, -3.8, -5.5, -11.7, -21.6], 'hvac': [-2.2, -4.7, -13.0, -27.1, -39.0]}
+    for kind, want in picked.items():
+        run('bed', kind, 7, os.path.join(tmp, 'b.f32'))
+        b = f32(os.path.join(tmp, 'b.f32')).astype(np.float64)
+        lb = lufs(np.concatenate([b, b]))
+        check(f'{kind} as loud as Noise', abs(lb - ln) < 0.3, f'{lb - ln:+.2f} LU')
+        p = np.abs(np.fft.rfft(b)) ** 2
+        f = np.fft.rfftfreq(len(b), 1 / FS)
+        got = [10 * math.log10(p[(f >= lo) & (f < hi)].sum() / p.sum()) for lo, hi in zip(edges, edges[1:])]
+        err = max(abs(g - w) for g, w in zip(got, want))
+        check(f'{kind} spectrum', err < 0.6, 'bands ' + ' '.join(f'{g:.1f}' for g in got) + f' dB, off by {err:.2f} at most')
+        seam = abs(b[0] - b[-1]) / np.std(np.diff(b))
+        check(f'{kind} loops without a seam', seam < 4, f'the turn-over step is {seam:.2f}× a typical step')
 
     # the rng: mulberry32 against core/rng.js
     rngjs = js_fn(os.path.join(GAME, 'src/core/rng.js'), 'rng')
@@ -337,7 +364,7 @@ def main():
 
     # the render's cost alone (decoding is Android's, on its own threads), as a share of one core of this machine
     print('render cost, share of one core here:')
-    for layers, scape in [('m', 'clean'), ('mn', 'clean'), ('mrn', 'clean'), ('mrn', 'mall'), ('mrn', 'vapor')]:
+    for layers, scape in [('m', 'clean'), ('mn', 'clean'), ('mfh', 'clean'), ('mrn', 'clean'), ('mrn', 'mall'), ('mrn', 'vapor'), ('mrnfh', 'mall')]:
         c = float(run('cpu', tmp, 120, layers, stxt, scape))
         print(f'  {layers:4s} {scape:6s} {100 * c:.3f}%')
 

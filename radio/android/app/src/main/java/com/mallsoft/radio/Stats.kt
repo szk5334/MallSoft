@@ -64,7 +64,7 @@ class Stats(private val context: Context, private val radio: Radio) {
             put("currentMa", battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) / 1000.0)
             put("device", "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}), ${Runtime.getRuntime().availableProcessors()} cores")
             put("playing", radio.playing)
-            put("levels", "Music ${radio.level(Engine.MUSIC)}, Rain ${radio.level(Engine.RAIN)}, Noise ${radio.level(Engine.NOISE)}, ATC ${radio.level(Engine.ATC)}, PA ${radio.level(Engine.PA)}")
+            put("levels", "Music ${radio.level(Engine.MUSIC)}, Rain ${radio.level(Engine.RAIN)}, Noise ${radio.level(Engine.NOISE)}, ATC ${radio.level(Engine.ATC)}, PA ${radio.level(Engine.PA)}, Box Fan ${radio.level(Engine.FAN)}, HVAC ${radio.level(Engine.HVAC)}")
             put("scape", radio.scape)
         }
     }
