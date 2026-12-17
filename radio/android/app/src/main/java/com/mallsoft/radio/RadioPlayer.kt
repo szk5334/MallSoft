@@ -37,8 +37,9 @@ class RadioPlayer(private val radio: Radio, private val focus: Focus) : SimpleBa
             .build()
     }
 
+    // keyed by place as well as song: back replays the song playing, so the same song can be both now and next
     private fun item(s: Radio.Song?, i: Int): MediaItemData =
-        MediaItemData.Builder(s?.id ?: "radio-$i")
+        MediaItemData.Builder("$i/${s?.id ?: "radio"}")
             .setMediaItem(MediaItem.Builder().setMediaId(s?.id ?: "radio-$i").build())
             .setMediaMetadata(
                 MediaMetadata.Builder()
