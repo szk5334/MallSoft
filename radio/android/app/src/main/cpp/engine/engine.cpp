@@ -45,9 +45,9 @@ Engine::Engine(SourceMaker maker, EventSink sink, uint32_t seed)
     musLp_[0].lowpass(kMusTop); musLp_[1].lowpass(kMusTop);
     nzHp_[0].highpass(20); nzHp_[1].highpass(20);
     nzLp_[0].lowpass(kMusTop); nzLp_[1].lowpass(kMusTop);
+    rainLp_[0].lowpass(kMusTop); rainLp_[1].lowpass(kMusTop);
     scratch_.resize(2 * kChunk);
     for (auto* b : {&mus_, &amb_, &nz_, &atc_, &pa_}) b->resize(2 * 8192);
-    rainSlow_.reserve(8192);
 }
 
 Engine::~Engine() {
@@ -232,7 +232,6 @@ void Engine::renderMix(float* out, int n, int64_t c0) {
     std::memset(out, 0, sizeof(float) * 2 * n);
     if ((int) mus_.size() < 2 * n) {
         for (auto* b : {&mus_, &amb_, &nz_, &atc_, &pa_}) b->resize(2 * n);
-        rainSlow_.reserve(n);
     }
 
     const bool play = playing_.load();
@@ -282,10 +281,9 @@ void Engine::renderMix(float* out, int n, int64_t c0) {
     } else skip_ = false;
     lap(kPartScape);
     if (wasOn_[kRain]) {
-        // the rain, placed in the soundscape: through its walls, into its room, at its speed
-        rainSlow_.read([&](float* b, int m) { rain_->render(b, m); }, amb_.data(), n, scape_ ? scape_->rain().rate() : 1);
-        if (scape_) scape_->rain().run(amb_.data(), amb_.data(), n);
-        for (int k = 0; k < 2; k++) if (ring[k]) ringing_[k]->rain().ringOut(amb_.data(), ring[k]);
+        // the rain, beside the soundscape as Noise and the fans are, through the same 9 kHz roll-off
+        rain_->render(amb_.data(), n);
+        for (int i = 0; i < n; i++) { amb_[2 * i] = rainLp_[0].run(amb_[2 * i]); amb_[2 * i + 1] = rainLp_[1].run(amb_[2 * i + 1]); }
     }
     for (int k = 0; k < 2; k++) {
         if (!ringing_[k]) continue;
