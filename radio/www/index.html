@@ -34,10 +34,6 @@
         <button class="btn" disabled>Alarm</button>
       </div>
       <button id="update" class="btn" hidden></button>
-      <div id="stats" class="stats" hidden>
-        <pre id="stats-text" class="field"></pre>
-        <div class="row"><button id="stats-copy" class="btn">Copy report</button><button id="stats-reset" class="btn">Reset</button><button id="stats-close" class="btn">Close</button></div>
-      </div>
     </section>
   </main>
 
@@ -65,6 +61,14 @@
         <div class="group"><span class="name">Tempo</span><div class="chips" id="tempos"></div></div>
         <div class="group"><span class="name">Rated</span><div class="chips" id="rated"></div></div>
       </div>
+    </div>
+  </section>
+
+  <section class="window" id="stats" hidden>
+    <header class="titlebar"><span>Stats</span></header>
+    <div class="body stats">
+      <pre id="stats-text" class="field"></pre>
+      <div class="row"><button id="stats-copy" class="btn">Copy report</button><button id="stats-reset" class="btn">Reset</button><button id="stats-close" class="btn">Close</button></div>
     </div>
   </section>
 

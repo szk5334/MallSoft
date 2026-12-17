@@ -13,6 +13,8 @@ const Radio = {
   setLevel: (layer, level) => cap.nativePromise('Radio', 'setLevel', { layer, level }),
   setScape: id => cap.nativePromise('Radio', 'setScape', { id }),
   getDisplay: bars => cap.nativePromise('Radio', 'getDisplay', { bars }),
+  showDisplay: box => cap.nativePromise('Radio', 'showDisplay', box),
+  holdTime: sec => cap.nativePromise('Radio', 'holdTime', { sec }),
   seek: sec => cap.nativePromise('Radio', 'seek', { sec }),
   appInfo: () => cap.nativePromise('Radio', 'appInfo', {}),
   getStats: () => cap.nativePromise('Radio', 'getStats', {}),
@@ -88,7 +90,7 @@ function marquee() {
   marqueeRun();
 }
 function marqueeRun() {
-  const on = marqueeSteps > 0 && playing && !document.hidden;
+  const on = marqueeSteps > 0 && playing && !document.hidden && !nativeDisplay;
   if (on && !marqueeTimer) marqueeTimer = setInterval(() => {
     marqueeStep = (marqueeStep + 1) % marqueeSteps;
     $('marquee').style.transform = `translateX(${-Math.round(marqueeStep * marqueeCh)}px)`;
@@ -245,6 +247,12 @@ function onDisplay(d) {
   onProgress(d);
 }
 function frame() {
+  // drawn natively: only the scrubber's place, once a second
+  if (nativeDisplay) {
+    if (!inFlight) { inFlight = true; Radio.getDisplay(1).then(d => { inFlight = false; onProgress(d); }, () => { inFlight = false; }); }
+    if (playing && !document.hidden) setTimeout(frame, 1000); else looping = false;
+    return;
+  }
   const t = performance.now(), dt = lastAt ? Math.min(0.2, (t - lastAt) / 1000) : 0;
   lastAt = t;
   const still = fall(dt);
@@ -284,17 +292,41 @@ function onProgress(d) {
   setScrub(d.pos);
 }
 scrub.addEventListener('pointerdown', () => { scrubbing = true; });
-scrub.addEventListener('input', () => { scrubbing = true; setScrub((Number(scrub.value) / 1000) * dur); });
+scrub.addEventListener('input', () => {
+  scrubbing = true;
+  const sec = (Number(scrub.value) / 1000) * dur;
+  setScrub(sec);
+  if (nativeDisplay) Radio.holdTime(sec).catch(() => {});
+});
 scrub.addEventListener('change', () => {
   scrubbing = false;
   seekTo = (Number(scrub.value) / 1000) * dur; seekAt = performance.now();
   setScrub(seekTo);
   Radio.seek(seekTo).then(show, () => { seekTo = -1; });
+  if (nativeDisplay) setTimeout(() => Radio.holdTime(-1).catch(() => {}), 1500);
 });
-scrub.addEventListener('pointercancel', () => { scrubbing = false; });
+scrub.addEventListener('pointercancel', () => { scrubbing = false; if (nativeDisplay) Radio.holdTime(-1).catch(() => {}); });
 document.addEventListener('visibilitychange', wake);
-window.addEventListener('resize', () => { sizeCanvas(); draw(); marquee(); });
+window.addEventListener('resize', () => { sizeCanvas(); draw(); marquee(); placeDisplay(); });
 sizeCanvas();
+
+// On the phone, Android draws the display (time, spectrum, title, tags) on a layer of its own laid over the page's
+// box, so a frame of the spectrum costs the page nothing; the page keeps the box, and the player stays pinned at the
+// top so the box never moves. Where there's no such layer, the page draws it.
+let nativeDisplay = false, placing = 0;
+function placeDisplay() {
+  placing = 0;
+  const r = document.querySelector('.display').getBoundingClientRect(), b = 2;
+  Radio.showDisplay({ x: r.left + b, y: r.top + b, w: r.width - 2 * b, h: r.height - 2 * b, scale: window.devicePixelRatio || 1 })
+    .then(() => {
+      if (nativeDisplay) return;
+      nativeDisplay = true;
+      document.body.classList.add('native-display');
+      marqueeRun();
+    }, () => {});
+}
+window.addEventListener('scroll', () => { if (!placing) placing = requestAnimationFrame(placeDisplay); }, { passive: true });
+(document.fonts ? document.fonts.ready : Promise.resolve()).then(placeDisplay);
 
 // the clock in the title bar, set on the minute
 function tick() {
@@ -340,7 +372,7 @@ function statsShow() {
 function statsOpen(open) {
   $('stats').hidden = !open;
   clearInterval(statsTimer);
-  if (open) { statsShow(); statsTimer = setInterval(statsShow, 2000); }
+  if (open) { statsShow(); statsTimer = setInterval(statsShow, 2000); $('stats').scrollIntoView({ block: 'end' }); }
 }
 $('version').addEventListener('click', () => {
   const now = Date.now();

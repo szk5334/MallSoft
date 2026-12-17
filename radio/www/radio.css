@@ -17,6 +17,10 @@ body{display:flex;justify-content:center;
 .lcd{font-family:'Pixel Operator Mono',ui-monospace,monospace;font-weight:400}
 .stack{width:100%;max-width:440px;display:flex;flex-direction:column;gap:10px}
 .window{background:var(--face);box-shadow:var(--window);padding:4px;display:flex;flex-direction:column}
+/* the player stays pinned at the top while Mix and Shuffle scroll under it */
+#player{position:sticky;top:max(10px,env(safe-area-inset-top));z-index:1}
+/* drawn natively over its box */
+.native-display .display>*{visibility:hidden}
 .titlebar{background:var(--title);color:var(--ttxt);font-weight:700;font-size:19px;min-height:40px;padding-left:10px;
   display:flex;align-items:center;justify-content:space-between}
 .clock{font-size:24px;color:var(--sub);padding-right:10px}

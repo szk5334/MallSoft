@@ -35,7 +35,8 @@ class RadioPlugin : Plugin() {
     private val main = Handler(Looper.getMainLooper())
     private val radio by lazy { Radio.of(context) }
     private var stats: Stats? = null
-    private val onRadio: () -> Unit = { notifyListeners("state", state(), true) }
+    private var display: DisplayView? = null
+    private val onRadio: () -> Unit = { notifyListeners("state", state(), true); display?.refresh() }
 
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
@@ -62,6 +63,8 @@ class RadioPlugin : Plugin() {
 
     override fun handleOnDestroy() {
         radio.setShowing(false)
+        display?.release()
+        display = null
         radio.removeListener(onRadio)
         controller?.removeListener(listener)
         future?.let { MediaController.releaseFuture(it) }
@@ -180,6 +183,41 @@ class RadioPlugin : Plugin() {
             radio.setLevel(layer, level)
             call.resolve()
         }
+    }
+
+    /**
+     * The player's display drawn natively over the page's box at x, y, w, h (CSS pixels from the page's top left) at
+     * scale (device pixels per CSS pixel); called again whenever the box moves.
+     */
+    @PluginMethod
+    fun showDisplay(call: PluginCall) {
+        val x = call.getFloat("x"); val y = call.getFloat("y"); val w = call.getFloat("w"); val hh = call.getFloat("h")
+        val scale = call.getFloat("scale")
+        if (x == null || y == null || w == null || hh == null || scale == null) { call.reject("No box"); return }
+        main.post {
+            val web = bridge.webView
+            val parent = web.parent as android.view.ViewGroup
+            val v = display ?: DisplayView(context, radio).also {
+                display = it
+                parent.addView(it, android.view.ViewGroup.LayoutParams(1, 1))
+            }
+            v.scale = scale
+            val lp = v.layoutParams
+            val pw = (w * scale).toInt(); val ph = (hh * scale).toInt()
+            if (lp.width != pw || lp.height != ph) { lp.width = pw; lp.height = ph; v.layoutParams = lp }
+            v.translationX = web.x + x * scale
+            v.translationY = web.y + y * scale
+            v.refresh()
+            call.resolve()
+        }
+    }
+
+    /** While the scrubber is held, the time it points to (sec); sec −1 lets go. */
+    @PluginMethod
+    fun holdTime(call: PluginCall) {
+        display?.heldTime = call.getDouble("sec") ?: -1.0
+        display?.refresh()
+        call.resolve()
     }
 
     /**
