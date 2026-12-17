@@ -11,8 +11,6 @@ Copyright (c) 2026 Seth Thomas.
 - **Music** (`mallsort/music`: muzak, jazz, lofi, doppler): CC0 1.0, no rights reserved
   (see [mallsort/music/LICENSE](mallsort/music/LICENSE)).
 - **Flower papers** (`mallsort/prints`): public domain (see [mallsort/prints/LICENSE](mallsort/prints/LICENSE)).
-- **Radio and PA voices** (`mallsort/music/atc`, `mallsort/music/pa`): all rights reserved. They are not under
-  the GPL; ask before using them.
 - **Storm** (`mallsort/music/storm`): CC BY 4.0 (see [mallsort/music/storm/LICENSE](mallsort/music/storm/LICENSE)).
 - **The names MallSoft, MallSort and MallCore Radio, and their icons:** not licensed; see
   [TRADEMARKS.md](TRADEMARKS.md).
@@ -50,7 +48,7 @@ The four playlists (Elevator, Jazz, LoFi and Doppler) were generated with Google
 
 The air traffic control chatter and the store PA announcements are scripts written for the game, spoken by
 [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (text-to-speech, Apache License 2.0). The model itself is
-not included. The clips are all rights reserved.
+not included. The clips are under GPL-3.0 like the code.
 
 ### Flower papers (mallsort/prints)
 
