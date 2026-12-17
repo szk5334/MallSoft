@@ -133,6 +133,17 @@ class RadioPlugin : Plugin() {
     @PluginMethod
     fun back(call: PluginCall) = withController(call) { it.seekToPrevious() }
 
+    /** The song playing, from sec seconds in. */
+    @PluginMethod
+    fun seek(call: PluginCall) {
+        val sec = call.getDouble("sec")
+        if (sec == null) { call.reject("No position"); return }
+        main.post {
+            radio.seek(sec)
+            call.resolve(state())
+        }
+    }
+
     /** The song playing's thumb: value 1 up, −1 down, 0 neither. */
     @PluginMethod
     fun rate(call: PluginCall) {

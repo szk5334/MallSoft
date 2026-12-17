@@ -80,8 +80,8 @@ public:
     void setLevel(Layer layer, float level);   // 0 to 10, 5 the middle
     float level(Layer layer) const { return level_[layer].load(); }
     void cueMusic(const std::string& id, const std::string& uri, float gain);
-    // this song next, in place of any sent and not yet started
-    void replaceNext(const std::string& id, const std::string& uri, float gain);
+    // this song next, in place of any sent and not yet started, from at seconds into it
+    void replaceNext(const std::string& id, const std::string& uri, float gain, double at = 0);
     // hand over to the next song (with the crossfade) as soon as it's ready
     void skip();
     // how far into the song playing the music is, in seconds of the song
@@ -211,7 +211,7 @@ private:
     // the worker's
     int musicStartedSeen_ = 0;
     std::mutex cueMu_;
-    std::deque<std::tuple<std::string, std::string, float>> cues_;
+    std::deque<std::tuple<std::string, std::string, float, double>> cues_;   // id, uri, gain, start (s)
     std::vector<float> scratch_;
     double phase_[2];
 

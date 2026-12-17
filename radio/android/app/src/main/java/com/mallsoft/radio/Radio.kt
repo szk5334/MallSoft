@@ -123,11 +123,17 @@ class Radio private constructor(context: Context) {
         hist.removeLast()
         playNow(hist.removeLast())
     }
-    /** A song now, over the crossfade; the shuffle carries on after it. */
-    fun playNow(id: String) {
+    /** The song playing from sec seconds in, over the crossfade. */
+    fun seek(sec: Double) {
+        val cur = current ?: return
+        val dur = engine.songDur()
+        playNow(cur.id, if (dur > 2) sec.coerceIn(0.0, dur - 2) else 0.0)
+    }
+    /** A song now (from at seconds in), over the crossfade; the shuffle carries on after it. */
+    fun playNow(id: String, at: Double = 0.0) {
         val s = byId[id] ?: return
         cued.clear(); cued.addLast(id)
-        engine.replaceNext(id, MUSIC_BASE + id + ".webm", s.gain)
+        engine.replaceNext(id, MUSIC_BASE + id + ".webm", s.gain, at)
         engine.skip()
         changed()
     }

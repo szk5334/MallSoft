@@ -20,8 +20,8 @@ class Engine(assets: AssetManager, seed: Int, private val listener: Listener) {
     fun pause() = nativePause(handle)
     fun setLevel(layer: Int, level: Float) = nativeSetLevel(handle, layer, level)
     fun cue(id: String, uri: String, gain: Float) = nativeCue(handle, id, uri, gain)
-    /** This song next, in place of any cued and not yet started. */
-    fun replaceNext(id: String, uri: String, gain: Float) = nativeReplaceNext(handle, id, uri, gain)
+    /** This song next, in place of any cued and not yet started, from at seconds into it. */
+    fun replaceNext(id: String, uri: String, gain: Float, at: Double = 0.0) = nativeReplaceNext(handle, id, uri, gain, at)
     /** Hands over to the next song (with the crossfade) as soon as it's ready. */
     fun skip() = nativeSkip(handle)
     /** How far into the song playing the music is, in seconds of the song. */
@@ -67,7 +67,7 @@ class Engine(assets: AssetManager, seed: Int, private val listener: Listener) {
     private external fun nativeSetLevel(h: Long, layer: Int, level: Float)
     private external fun nativeCue(h: Long, id: String, uri: String, gain: Float)
     private external fun nativeSkip(h: Long)
-    private external fun nativeReplaceNext(h: Long, id: String, uri: String, gain: Float)
+    private external fun nativeReplaceNext(h: Long, id: String, uri: String, gain: Float, at: Double)
     private external fun nativeSongPos(h: Long): Double
     private external fun nativeSongDur(h: Long): Double
     private external fun nativeSetShowing(h: Long, on: Boolean)

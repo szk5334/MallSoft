@@ -256,10 +256,10 @@ JNIEXPORT void JNICALL Java_com_mallsoft_radio_Engine_nativeCue(JNIEnv* env, job
     env->ReleaseStringUTFChars(uri, b);
     host(p)->wake();
 }
-JNIEXPORT void JNICALL Java_com_mallsoft_radio_Engine_nativeReplaceNext(JNIEnv* env, jobject, jlong p, jstring id, jstring uri, jfloat gain) {
+JNIEXPORT void JNICALL Java_com_mallsoft_radio_Engine_nativeReplaceNext(JNIEnv* env, jobject, jlong p, jstring id, jstring uri, jfloat gain, jdouble at) {
     const char* a = env->GetStringUTFChars(id, nullptr);
     const char* b = env->GetStringUTFChars(uri, nullptr);
-    host(p)->engine->replaceNext(a, b, gain);
+    host(p)->engine->replaceNext(a, b, gain, at);
     env->ReleaseStringUTFChars(id, a);
     env->ReleaseStringUTFChars(uri, b);
     host(p)->wake();

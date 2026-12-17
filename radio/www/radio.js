@@ -13,6 +13,7 @@ const Radio = {
   setLevel: (layer, level) => cap.nativePromise('Radio', 'setLevel', { layer, level }),
   setScape: id => cap.nativePromise('Radio', 'setScape', { id }),
   getDisplay: bars => cap.nativePromise('Radio', 'getDisplay', { bars }),
+  seek: sec => cap.nativePromise('Radio', 'seek', { sec }),
   appInfo: () => cap.nativePromise('Radio', 'appInfo', {}),
   getStats: () => cap.nativePromise('Radio', 'getStats', {}),
   resetStats: () => cap.nativePromise('Radio', 'resetStats', {}),
@@ -210,8 +211,7 @@ function onDisplay(d) {
     if (v > bar[b]) bar[b] = v;
     if (bar[b] >= peakCap[b]) { peakCap[b] = bar[b]; capHold[b] = 0.4; }
   }
-  $('elapsed').textContent = clockText(d.pos);
-  $('progress').style.width = d.dur > 0 ? Math.min(100, (100 * d.pos) / d.dur).toFixed(1) + '%' : '0';
+  onProgress(d);
 }
 function frame(t) {
   const dt = lastDraw ? Math.min(0.1, (t - lastDraw) / 1000) : 0;
@@ -230,10 +230,39 @@ function wake() {
   if (looping || document.hidden) return;
   looping = true; lastAt = 0;
   // the time while paused, once
-  if (!playing) Radio.getDisplay(BARS).then(d => { $('elapsed').textContent = clockText(d.pos); onProgress(d); }, () => {});
+  if (!playing) Radio.getDisplay(BARS).then(onProgress, () => {});
   requestAnimationFrame(frame);
 }
-function onProgress(d) { $('progress').style.width = d.dur > 0 ? Math.min(100, (100 * d.pos) / d.dur).toFixed(1) + '%' : '0'; }
+
+// The scrubber: the song's place, and a drag to anywhere in it. While held it shows where it's pointing; let go, the
+// song crossfades to there, and the bar waits for it (a few seconds at most) before following the song again.
+const scrub = $('scrub');
+let dur = 0, scrubbing = false, seekTo = -1, seekAt = 0;
+function setScrub(sec) {
+  const f = dur > 0 ? Math.min(1, Math.max(0, sec / dur)) : 0;
+  scrub.value = String(Math.round(f * 1000));
+  scrub.style.setProperty('--fill', (f * 100).toFixed(1) + '%');
+  $('elapsed').textContent = clockText(sec);
+}
+function onProgress(d) {
+  dur = d.dur || 0;
+  scrub.disabled = !(dur > 0);
+  if (scrubbing) return;
+  if (seekTo >= 0) {
+    if (Math.abs(d.pos - seekTo) > 2 && performance.now() - seekAt < 4000) return;
+    seekTo = -1;
+  }
+  setScrub(d.pos);
+}
+scrub.addEventListener('pointerdown', () => { scrubbing = true; });
+scrub.addEventListener('input', () => { scrubbing = true; setScrub((Number(scrub.value) / 1000) * dur); });
+scrub.addEventListener('change', () => {
+  scrubbing = false;
+  seekTo = (Number(scrub.value) / 1000) * dur; seekAt = performance.now();
+  setScrub(seekTo);
+  Radio.seek(seekTo).then(show, () => { seekTo = -1; });
+});
+scrub.addEventListener('pointercancel', () => { scrubbing = false; });
 document.addEventListener('visibilitychange', wake);
 window.addEventListener('resize', () => { sizeCanvas(); draw(); marquee(); });
 sizeCanvas();
