@@ -51,7 +51,11 @@ Engine::Engine(SourceMaker maker, EventSink sink, StormData storm, uint32_t seed
     mus_.resize(2 * 8192); amb_.resize(2 * 8192); nz_.resize(2 * 8192);
 }
 
-Engine::~Engine() { stop(); }
+Engine::~Engine() {
+    stop();
+    delete nextScape_.exchange(nullptr);
+    for (auto& c : spent_) delete c.exchange(nullptr);
+}
 
 double Engine::clock() const {
     if (clock_) return clock_();
@@ -68,6 +72,21 @@ void Engine::cueMusic(const std::string& id, const std::string& uri, float gain)
     std::lock_guard<std::mutex> lk(cueMu_);
     cues_.emplace_back(id, uri, gain);
 }
+void Engine::setScapes(const std::string& text) {
+    std::lock_guard<std::mutex> lk(scapeMu_);
+    scapes_ = parseScapes(text);
+}
+bool Engine::setScape(const std::string& id) {
+    ScapeChain* c = nullptr;
+    {
+        std::lock_guard<std::mutex> lk(scapeMu_);
+        for (auto& S : scapes_) if (S.id == id) { c = new ScapeChain(S); break; }
+    }
+    if (!c) return false;
+    // a choice the callback never picked up is replaced outright
+    delete nextScape_.exchange(c);
+    return true;
+}
 bool Engine::loading() const {
     for (auto* g : {&music_.v, &bed_.v, &claps_})
         for (auto& v : *g) if (v->st.load() == Voice::Loading) return true;
@@ -79,6 +98,30 @@ void Engine::stop() {
 }
 
 // ---------- the audio callback ----------
+// a soundscape done with, to the worker to free (the callback never frees); with every place taken, it waits
+void Engine::retire(std::unique_ptr<ScapeChain>& c) {
+    if (!c) return;
+    for (auto& slot : spent_) {
+        ScapeChain* empty = nullptr;
+        if (slot.compare_exchange_strong(empty, c.get())) { c.release(); return; }
+    }
+}
+// the app's newest soundscape: the one playing now rings out (its room fed silence) while the new one starts, and the
+// songs take its speed at once
+void Engine::adoptScape() {
+    ScapeChain* c = nextScape_.exchange(nullptr);
+    if (!c) return;
+    if (scape_) {
+        // a free place to ring out, or the one nearest its end, cut short
+        int k = !ringing_[0] ? 0 : !ringing_[1] ? 1 : (ringLeft_[0] < ringLeft_[1] ? 0 : 1);
+        retire(ringing_[k]);
+        ringing_[k].swap(scape_);
+        ringLeft_[k] = ringing_[k]->ringFrames();
+    }
+    scape_.reset(c);
+    musRate_ = c->spec().rate;
+    for (auto& v : music_.v) if (v->st.load() == Voice::Playing) v->rate = musRate_;
+}
 void Engine::mixVoice(Voice& v, float* bus, int n, int64_t t0) {
     Ring& R = v.ring;
     const bool filt = v.lpHz > 0;
@@ -124,6 +167,7 @@ void Engine::runGroup(Group& g, float* bus, int n, int64_t t0) {
             if (next >= 0) {
                 Voice& nv = *g.v[next];
                 nv.env.cross(true, nv.gain, t0, (int64_t) (g.cross * fs));
+                if (&g == &music_) nv.rate = musRate_;
                 nv.st = Voice::Playing;
                 c.env.cross(false, c.gain, t0, (int64_t) (g.cross * fs));
                 c.fading = true;
@@ -137,6 +181,7 @@ void Engine::runGroup(Group& g, float* bus, int n, int64_t t0) {
     if (g.cur < 0 && next >= 0) {
         Voice& nv = *g.v[next];
         nv.env.ramp(0, nv.gain, t0, (int64_t) (g.fadeIn * fs));
+        if (&g == &music_) nv.rate = musRate_;
         nv.st = Voice::Playing;
         g.cur = next; g.last = next; g.started++;
     }
@@ -186,8 +231,20 @@ void Engine::render(float* out, int n) {
     std::memset(amb_.data(), 0, sizeof(float) * 2 * n);
     std::memset(nz_.data(), 0, sizeof(float) * 2 * n);
 
-    if (wasOn_[kMusic]) runGroup(music_, mus_.data(), n, t0);
-    else skip_ = false;
+    adoptScape();
+    if (wasOn_[kMusic]) {
+        runGroup(music_, mus_.data(), n, t0);
+        // through the soundscape, and the ones still ringing out
+        for (int k = 0; k < 2; k++) {
+            if (!ringing_[k]) continue;
+            int m = (int) std::min<int64_t>(n, ringLeft_[k]);
+            for (int i = 0; i < m; i++) { float l = 0, r = 0; ringing_[k]->run(l, r); mus_[2 * i] += l; mus_[2 * i + 1] += r; }
+            ringLeft_[k] -= m;
+        }
+        if (scape_)
+            for (int i = 0; i < n; i++) scape_->run(mus_[2 * i], mus_[2 * i + 1]);
+    } else skip_ = false;
+    for (int k = 0; k < 2; k++) if (ringing_[k] && ringLeft_[k] <= 0) retire(ringing_[k]);
     if (wasOn_[kStorm]) {
         runGroup(bed_, amb_.data(), n, t0);
         for (auto& vp : claps_) {
@@ -262,6 +319,7 @@ double Engine::work() {
         if (v->st.load() == Voice::Done) { recycle(*v); sink_(kMusicNeeded, ""); }
     for (auto& v : bed_.v) if (v->st.load() == Voice::Done) recycle(*v);
     for (auto& v : claps_) if (v->st.load() == Voice::Done) recycle(*v);
+    for (auto& c : spent_) delete c.exchange(nullptr);
 
     // a song that started
     int s = music_.started.load();

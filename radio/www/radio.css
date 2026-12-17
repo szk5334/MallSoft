@@ -29,6 +29,9 @@ body{display:flex;align-items:center;justify-content:center;
 #next{flex:0 0 34%;font-size:36px}
 .mix{display:flex;flex-direction:column;gap:10px;padding:12px}
 .level{display:grid;grid-template-columns:1fr 64px 64px 64px;align-items:center;gap:8px}
+.pick{display:grid;grid-template-columns:auto 64px 1fr 64px;align-items:center;gap:8px}
+.pick .name{font-size:20px;font-weight:700;margin-right:8px}
+.pick .val{text-align:center;font-size:22px;font-weight:700;color:var(--accent)}
 .level .name{font-size:20px;font-weight:700}
 .level .val{text-align:center;font-size:24px;font-weight:700;color:var(--accent);font-variant-numeric:tabular-nums}
 .step{min-height:56px;font-size:28px;padding:0}

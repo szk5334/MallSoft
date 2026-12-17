@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <iterator>
 #include <map>
 #include <string>
 #include <thread>
@@ -126,7 +127,7 @@ int main(int argc, char** argv) {
         for (auto& [t, s] : log) std::printf("%.3f %s\n", t, s.c_str());
         std::printf("claps %d\n", engine.clapsStarted());
         std::printf("cpu %.6f\n", renderSecs / secs);
-    } else if (cmd == "cpu") {   // cpu dir secs layers: render cost alone, for the layers given (m, s, n)
+    } else if (cmd == "cpu") {   // cpu dir secs layers [scapes.txt id]: render cost alone, for the layers given (m, s, n)
         std::string dir = argv[2], layers = argv[4];
         double secs = std::atof(argv[3]);
         StormData sd;
@@ -140,6 +141,11 @@ int main(int argc, char** argv) {
         engine.setClock([&] { return frame / 48000.0; });
         std::thread loader([&] { while (engine.load()) {} });
         engine.cueMusic("a", dir + "/a.f32", 1); engine.cueMusic("b", dir + "/b.f32", 1);
+        if (argc > 6) {
+            std::ifstream f(argv[5]);
+            engine.setScapes(std::string((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>()));
+            engine.setScape(argv[6]);
+        }
         if (layers.find('m') != std::string::npos) engine.setLevel(kMusic, 5);
         if (layers.find('s') != std::string::npos) engine.setLevel(kStorm, 5);
         if (layers.find('n') != std::string::npos) engine.setLevel(kNoise, 5);
@@ -157,8 +163,33 @@ int main(int argc, char** argv) {
         engine.stop();
         loader.join();
         std::printf("%.6f\n", renderSecs / secs);
+    } else if (cmd == "room" || cmd == "scape") {
+        // room scapes.txt id frames out.f32: the room alone answering a click; scape scapes.txt id in.f32 out.f32: a
+        // stereo file through the whole soundscape
+        std::ifstream f(argv[2]);
+        std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+        const ScapeSpec* S = nullptr;
+        auto all = parseScapes(text);
+        for (auto& x : all) if (x.id == argv[3]) S = &x;
+        if (!S) { std::fprintf(stderr, "no soundscape %s\n", argv[3]); return 2; }
+        std::vector<float> out;
+        if (cmd == "room") {
+            Room room(S->room);
+            int64_t n = std::atoll(argv[4]);
+            out.resize(2 * n);
+            for (int64_t t = 0; t < n; t++) room.run(t == 0 ? 1.f : 0.f, out[2 * t], out[2 * t + 1]);
+            writeF32(argv[5], out);
+        } else {
+            ScapeChain c(*S);
+            out = readF32(argv[4]);
+            auto c0 = std::chrono::steady_clock::now();
+            for (size_t i = 0; i + 1 < out.size(); i += 2) c.run(out[i], out[i + 1]);
+            double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - c0).count();
+            writeF32(argv[5], out);
+            std::printf("cpu %.6f\n", secs / (out.size() / 2 / 48000.0));
+        }
     } else {
-        std::fprintf(stderr, "usage: engine_test biquad|noise|rng|pan|env|mix|cpu ...\n");
+        std::fprintf(stderr, "usage: engine_test biquad|noise|rng|pan|env|mix|cpu|room|scape ...\n");
         return 2;
     }
     return 0;

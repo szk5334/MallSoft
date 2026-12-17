@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """MallCore Radio's engine tests, on Linux. Builds the engine with its test driver, then checks each piece against
 what it models: the biquads against scipy's Butterworth, the noise and the rng against the game's own JS (run in
-node), the panner and the crossfade against the Web Audio spec, and the whole mix (song handovers, the storm, Noise,
+node), the panner and the crossfade against the Web Audio spec, the soundscapes (each room against the game's roomIR,
+each whole chain against a model of the game's Web Audio graph), and the whole mix (song handovers, the storm, Noise,
 pausing) on real files. Ends with the render's CPU cost.
 
     python3 radio/engine-tests/run.py      (needs cmake, a C++17 compiler, ffmpeg, node, numpy, scipy)
@@ -43,6 +44,59 @@ def js_fn(path, name):
 
 def node(code):
     return subprocess.run(['node', '-e', code], check=True, capture_output=True, text=True).stdout
+
+
+def scape_model(S, x, ir):
+    """The game's soundscape graph (core/sound.js scapeChain), sample by sample in numpy: x is (n, 2); ir the room's
+    echo of a click from the game's roomIR, each ear."""
+    y = x.astype(np.float64).copy()
+    n = len(y)
+    t = np.arange(n) / FS
+    L = 0.036
+    for st in S['chain']:
+        k = st[0]
+        if k == 'mono':
+            a = st[1]
+            y = np.stack([(1 - a / 2) * y[:, 0] + a / 2 * y[:, 1], a / 2 * y[:, 0] + (1 - a / 2) * y[:, 1]], 1)
+        elif k in ('hp', 'lp'):
+            b, a = signal.butter(2, st[1], 'highpass' if k == 'hp' else 'lowpass', fs=FS)
+            y = signal.lfilter(b, a, y, axis=0)
+        elif k == 'peak':
+            hz, gdb, Q = st[1], st[2], st[3]
+            w0 = 2 * math.pi * hz / FS; A = 10 ** (gdb / 40); al = math.sin(w0) / (2 * Q); c = math.cos(w0)
+            b = [1 + al * A, -2 * c, 1 - al * A]; a = [1 + al / A, -2 * c, 1 - al / A]
+            y = signal.lfilter(b, a, y, axis=0)
+        elif k == 'drive':
+            d = st[1]
+            curve = np.tanh(d * (np.arange(4097) / 1024 - 2)) / np.tanh(d)
+            y = np.interp(y / (2 * L), np.linspace(-1, 1, 4097), curve) * L
+        elif k == 'tape':
+            wow, flut = st[1], st[2]
+            chorus = st[3] if len(st) > 3 else None
+            WARBLE = [[[0.23, 0.35, 0.4], [0.47, 0.3, 2.1], [0.83, 0.2, 4.0], [1.37, 0.15, 5.3]], [[7.1, 0.5, 1.2], [9.8, 0.3, 3.3], [12.3, 0.2, 0.7]]]
+            dt = np.full(n, 0.006)
+            for kk, sets in enumerate(WARBLE):
+                bend = 2 ** ([wow, flut][kk] / 1200) - 1
+                for f, w, ph in sets:
+                    dt += bend * w / (2 * math.pi * f) * np.sin(2 * math.pi * f * t + ph)
+            def delay(sig, secs):
+                pos = np.arange(n) - secs * FS
+                i = np.floor(pos).astype(int); fr = pos - i
+                pad = lambda j: np.where(j >= 0, sig[np.clip(j, 0, n - 1)], 0)
+                return pad(i) + (pad(i + 1) - pad(i)) * fr
+            d = np.stack([delay(y[:, 0], dt), delay(y[:, 1], dt)], 1)
+            if chorus:
+                cd, sw, hz, cdb = chorus
+                ct = cd + sw * np.sin(2 * math.pi * hz * t)
+                g = 10 ** (cdb / 20)
+                d = d + g * np.stack([delay(d[:, 1], ct), delay(d[:, 0], ct)], 1)
+            y = d
+    out = y
+    if ir is not None:
+        m = 0.5 * (y[:, 0] + y[:, 1])
+        wet = np.stack([signal.fftconvolve(m, ir[0])[:n], signal.fftconvolve(m, ir[1])[:n]], 1)
+        out = y + wet * 10 ** (S['roomDb'] / 20)
+    return out * S['gain']
 
 
 def main():
@@ -105,6 +159,35 @@ def main():
         e = float(np.max(np.abs(got - want)))
         check(f'crossfade {way}', e < 1e-8, f'largest difference {e:g}')
 
+    # the soundscapes: each room, fed a click, is the game's roomIR (run in node) to its end; each whole chain, on a
+    # song, is the model of the game's graph
+    data = json.load(open(os.path.join(REPO, 'radio', 'android', 'app', 'src', 'main', 'assets', 'radio-data.json')))
+    stxt = os.path.join(tmp, 'scapes.txt')
+    open(stxt, 'w').write(data['scapeText'])
+    SC = json.loads(node(open(os.path.join(GAME, 'src', 'data', 'scapes.js')).read() + '\nprocess.stdout.write(JSON.stringify(SCAPES));'))
+    roomir = js_fn(os.path.join(GAME, 'src', 'core', 'room.js'), 'roomIR')
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', os.path.join(GAME, 'music/doppler/01.webm'), '-ss', '30', '-t', '4',
+                    '-f', 'f32le', '-ac', '2', '-ar', str(FS), os.path.join(tmp, 'song.f32')], check=True)
+    song = f32(os.path.join(tmp, 'song.f32')).reshape(-1, 2) * (0.18 * 0.2)
+    song.astype(np.float32).tofile(os.path.join(tmp, 'song.f32'))
+    print('soundscape cost, share of one core here:')
+    for S in SC:
+        ir = None
+        if S.get('room'):
+            js = json.loads(node(roomir + f'\nconst [l, r] = roomIR({json.dumps(S["room"])}, {FS}, 1.3);'
+                                 '\nprocess.stdout.write(JSON.stringify([Array.from(l), Array.from(r)]));'))
+            ir = np.array(js, dtype=np.float64)
+            run('room', stxt, S['id'], ir.shape[1], os.path.join(tmp, 'room.f32'))
+            c = f32(os.path.join(tmp, 'room.f32')).reshape(-1, 2).T
+            e = db(float(np.max(np.abs(c - ir))), float(np.max(np.abs(ir))))
+            check(f'room {S["id"]}', e < -100, f'{e:.1f} dB from the game\'s roomIR over {ir.shape[1] / FS:.2f} s')
+        cpu = float(run('scape', stxt, S['id'], os.path.join(tmp, 'song.f32'), os.path.join(tmp, 'scaped.f32')).split()[1])
+        got = f32(os.path.join(tmp, 'scaped.f32')).reshape(-1, 2)
+        want = scape_model(S, song, ir)
+        e = db(float(np.sqrt(np.mean((got - want) ** 2))), float(np.sqrt(np.mean(want ** 2))))
+        check(f'soundscape {S["id"]}', e < -80, ('exact' if e < -300 else f'{e:.1f} dB') + ' from the model of the game\'s graph')
+        print(f'  {S["id"]:9s} {100 * cpu:.3f}%')
+
     # the whole mix on real files: six songs cut to 12 s, the storm's bed and thunder
     for i, n in enumerate('abcdef'):
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', os.path.join(GAME, f'music/doppler/{i + 1:02d}.webm'), '-t', '12',
@@ -136,9 +219,9 @@ def main():
 
     # the render's cost alone (decoding is Android's, on its own threads), as a share of one core of this machine
     print('render cost, share of one core here:')
-    for layers in ['m', 'mn', 'msn']:
-        c = float(run('cpu', tmp, 120, layers))
-        print(f'  {layers:4s} {100 * c:.3f}%')
+    for layers, scape in [('m', 'clean'), ('mn', 'clean'), ('msn', 'clean'), ('msn', 'mall'), ('msn', 'vapor')]:
+        c = float(run('cpu', tmp, 120, layers, stxt, scape))
+        print(f'  {layers:4s} {scape:6s} {100 * c:.3f}%')
 
     print('\nall passed' if not fails else f'\n{len(fails)} failed: ' + ', '.join(fails))
     sys.exit(1 if fails else 0)
