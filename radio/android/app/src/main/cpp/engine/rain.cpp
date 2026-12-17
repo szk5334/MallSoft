@@ -24,6 +24,10 @@ constexpr double kDripRate = 0.25;               // eave drips a second
 // as loud as the game's storm bed did (−28.9 LUFS times MUS_VOL)
 constexpr float kHiss = 0.00448f, kTex = 0.530f;
 constexpr float kDrip = 1.3f / 7;
+// the wind's rush at a full gust, against the rain
+constexpr float kRush = 0.0457f;   // the rush equals the rain at 250 Hz
+constexpr double kGustRise = 20, kGustLull = 60;   // median seconds: a gust's rise, the calm between gusts
+constexpr double kDrive = 6;                       // the wind across the drops at a full gust, m/s
 
 // terminal speed, m/s (Atlas et al.)
 inline double vt(double D) { return std::fmax(0.5, 9.65 - 10.3 * std::exp(-0.6 * D)); }
@@ -41,6 +45,10 @@ inline double gauss(Rng& r) {
     return std::sqrt(-2 * std::log(u)) * std::cos(2 * kPi * v);
 }
 inline double db(double x) { return std::pow(10.0, x / 20); }
+inline float white(uint32_t& s) {
+    s ^= s << 13; s ^= s >> 17; s ^= s << 5;
+    return (float) (int32_t) s * (1.f / 2147483648.f);
+}
 }  // namespace
 
 Rain::Rain(uint32_t seed) : rng_(seed) {
@@ -113,6 +121,9 @@ Rain::Rain(uint32_t seed) : rng_(seed) {
         o.wobble.init(rng_, 0.05); o.drift.init(rng_, 0.03);
     }
     gust_.init(rng_, 0.08); gdir_.init(rng_, 0.02);
+    spell_.init(rng_, 0.004); breath_.init(rng_, 0.12); sheet_.init(rng_, 0.15);
+    for (auto& w : wn_) w = (uint32_t) (rng_() * 4294967295.0) | 1u;
+    wg_.left = wg_.len = rng_.in(5, 40);           // the first gust comes after a while
     gdir0_ = rng_.in(0, 2 * kPi);
     float dp = (float) rng_.in(-0.6, 0.6);
     dripPan_[0] = (float) std::sqrt(0.5 * (1 - dp)); dripPan_[1] = (float) std::sqrt(0.5 * (1 + dp));
@@ -155,6 +166,42 @@ float Rain::hissSample(Src& s) {
     return s.lp[1] * 0.08f;
 }
 
+// the wind's gusts, one control step on
+void Rain::windStep(double dt) {
+    Gust& G = wg_;
+    G.left -= dt;
+    if (G.left <= 0) {
+        // windy spells bring the gusts closer together and stronger
+        const double spell = std::fmin(1.0, std::fmax(0.0, 0.5 + 0.35 * spell_.at(t_)));
+        switch (G.phase) {
+        case 0:  // a gust begins, from wherever the wind is coming from now
+            G.phase = 1;
+            G.rise = std::fmin(45.0, std::fmax(8.0, kGustRise * std::exp(0.4 * gauss(rng_))));
+            G.len = G.left = G.rise;
+            G.peak = rng_.in(0.45, 1.0) * (0.7 + 0.3 * spell);
+            G.dir = gd;
+            break;
+        case 1: G.phase = 2; G.len = G.left = rng_.in(2, 15); break;
+        case 2: G.phase = 3; G.len = G.left = G.rise * rng_.in(1.3, 1.7) * std::exp(0.15 * gauss(rng_)); break;
+        default:
+            G.phase = 0;
+            G.len = G.left = std::fmin(300.0, std::fmax(6.0, kGustLull * (1.6 - 1.1 * spell) * std::exp(0.6 * gauss(rng_))));
+        }
+    }
+    // smooth at both ends: no sudden start, no abrupt end
+    const double f = std::fmin(1.0, std::fmax(0.0, 1 - G.left / G.len)), sm = f * f * (3 - 2 * f);
+    const double e = G.phase == 1 ? sm : G.phase == 2 ? 1 : G.phase == 3 ? 1 - sm : 0;
+    wind = e * G.peak * (1 + 0.12 * breath_.at(t_));
+    wdir = G.dir;
+    // the rush grows with the wind, faster than it (outdoor wind noise rises about 1.5 dB per m/s), and brightens:
+    // 180 to 600 Hz
+    rush_[0] = rush_[1]; rush_[1] = (float) (kRush * std::pow(wind, 1.5));
+    if (t_ <= dt * 1.5) rush_[0] = rush_[1];
+    const double p = 0.35 * std::sin(wdir);
+    rushL_ = (float) std::sqrt(0.5 * (1 - p)); rushR_ = (float) std::sqrt(0.5 * (1 + p));
+    rushA_ = (float) (1 - std::exp(-2 * kPi * (180 + 420 * wind) / kRate));
+}
+
 // every 64 frames: the weather, where everything is, what each source sounds like from here, and the next impacts
 void Rain::control() {
     const double dt = (double) kCtl / kRate;
@@ -162,7 +209,7 @@ void Rain::control() {
     gust = gust_.at(t_);
     rt_ = rate_.load() * std::exp(0.22 * gust);
     gd = gdir0_ + gdir_.at(t_);
-
+    windStep(dt);
     for (auto& o : obj_) {
         double rr = o.r0 * std::fmax(0.4, 1 + 0.175 * o.wobble.at(t_));
         double th = o.az0 + o.speed / o.r0 * t_ + 0.3 * o.drift.at(t_);
@@ -180,6 +227,7 @@ void Rain::control() {
         const double dist = std::fmax(1.0, std::hypot(s.x, s.y));
         // the far field swells with the rain, more on the wind's side; a patch falls off with distance
         const double spread = s.hiss ? std::sqrt(rt_ / std::fmax(0.5, (double) rate_.load())) * (1 + 0.15 * std::fmax(0.0, gust) * std::cos(s.az0 - gd))
+                                         * drive(s.az0, 0.3, 0.1)
                                      : 1 / dist;
         const double st250 = -s.fol * foliage(250) - dist * kAir250, st4k = -s.fol * foliage(4000) - dist * kAir4k;
         double il250 = 0, il4k = 0;
@@ -217,16 +265,22 @@ void Rain::control() {
         if (t_ <= dt * 1.5) { s.gLo[0] = s.gLo[1]; s.gHi[0] = s.gHi[1]; s.gL[0] = s.gL[1]; s.gR[0] = s.gR[1]; }
     }
 
-    // the impacts: each patch's stream, its rate swelling with the gusts on the wind's side
+    // the impacts: each patch's stream, its rate swelling on one side, and the wind driving more of it, and harder,
+    // into the surfaces on its side (wind-driven rain grows with the wind's speed: ISO 15927-3), in sheets
     const double lambda = 4.1 * std::pow(std::fmax(0.5, rt_), -0.21), swell = std::pow(rt_ / 8, 1.2);
+    const double sheets = 1 + 0.35 * sheet_.at(t_);
     for (int i = 0; i < kPatches; i++) {
         Src& s = src_[i];
         const double az = std::atan2(s.x, s.y);
-        const double per = s.rate * swell * (1 + 0.35 * std::fmax(0.0, gust) * std::cos(az - gd));
+        const double face = std::fmax(0.0, std::cos(az - wdir)) * wind;
+        const double per = s.rate * swell * (1 + 0.35 * std::fmax(0.0, gust) * std::cos(az - gd))
+                         * std::fmax(0.2, drive(az, 0.5, 0.2) + 0.3 * face * (sheets - 1));
+        const double u = kDrive * face;
         while (s.nextEv < kCtl) {
-            double D = drawD(lambda), u = rng_();
-            int surf = u < s.mix[0] ? 0 : u < s.mix[0] + s.mix[1] ? 1 : 2;
-            double amp = std::pow(D, 1.5) * vt(D) / (std::pow(2.0, 1.5) * vt(2)) * rng_.in(0.6, 1.0) * (surf == 2 ? 0.5 : 1);
+            double D = drawD(lambda), uu = rng_();
+            int surf = uu < s.mix[0] ? 0 : uu < s.mix[0] + s.mix[1] ? 1 : 2;
+            double amp = std::pow(D, 1.5) * vt(D) / (std::pow(2.0, 1.5) * vt(2)) * rng_.in(0.6, 1.0) * (surf == 2 ? 0.5 : 1)
+                       * std::hypot(1.0, u / vt(D));
             spawn(i, (int) s.nextEv, D, surf, (float) amp);
             s.nextEv += -std::log(1 - rng_()) / std::fmax(1.0, per) * kRate;
         }
@@ -302,10 +356,22 @@ void Rain::render(float* out, int n) {
             }
         }
         const float* D = &bus_[kPatches * kCtl + ctl_];
+        const float dW = (rush_[1] - rush_[0]) / kCtl;
         for (int j = 0; j < m; j++) {
             dripLp_ += aDrip * (D[j] - dripLp_);
-            const float L = kTex * (tl[j] + dripLp_ * dripPan_[0]) + kHiss * hl[j];
-            const float R = kTex * (tr[j] + dripLp_ * dripPan_[1]) + kHiss * hr[j];
+            // the rush: each ear its own noise, low-passed once for air and twice for body
+            const float w = rush_[0] + dW * (float) (ctl_ + j + 1);
+            float wl = 0, wr = 0;
+            if (w > 1e-6f) {
+                for (int e = 0; e < 2; e++) {
+                    float* f = rlp_[e];
+                    f[0] += rushA_ * (white(wn_[e]) - f[0]);
+                    f[1] += rushA_ * (f[0] - f[1]);
+                    (e ? wr : wl) = w * (f[1] + 0.25f * f[0]);
+                }
+            }
+            const float L = kTex * (tl[j] + dripLp_ * dripPan_[0]) + kHiss * hl[j] + wl * rushL_;
+            const float R = kTex * (tr[j] + dripLp_ * dripPan_[1]) + kHiss * hr[j] + wr * rushR_;
             out[2 * (i + j)] += hp_[0].run(L);
             out[2 * (i + j) + 1] += hp_[1].run(R);
         }
