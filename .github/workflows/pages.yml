@@ -42,7 +42,7 @@ jobs:
           cd mallsort
           cp -r index.html game.js sw.js manifest.webmanifest MallSort.html app prints music ../_site/mallsort/
           cd ..
-          cp LICENSE ATTRIBUTIONS.md _site/
+          cp LICENSE ATTRIBUTIONS.md TRADEMARKS.md _site/
           cat > _site/index.html <<'HTML'
           <!doctype html><meta charset="utf-8"><title>MallSoft</title>
           <meta http-equiv="refresh" content="0; url=mallsort/">
