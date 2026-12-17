@@ -196,15 +196,10 @@ const bar = new Float32Array(BARS), peakCap = new Float32Array(BARS), capHold = 
 let looping = false, inFlight = false, lastAt = 0;
 // what the canvas shows now, in segments: each bar's lit count, then each cap's place (−1 none)
 const shown = new Int8Array(2 * BARS).fill(-2);
-// every bar climbs the same ladder of the palette: green at the bottom through teal, sky, blue, lavender, mauve and pink
-// to red at the top
-const HUES = ['#a6e3a1', '#94e2d5', '#89dceb', '#89b4fa', '#b4befe', '#cba6f7', '#f5c2e7', '#f38ba8'];
-const mix = (a, b, t) => '#' + [1, 3, 5].map(i => Math.round(parseInt(a.substr(i, 2), 16) * (1 - t) + parseInt(b.substr(i, 2), 16) * t)
-  .toString(16).padStart(2, '0')).join('');
-const SEG_COLOR = Array.from({ length: SEGS }, (_, k) => {
-  const x = (k / (SEGS - 1)) * (HUES.length - 1), i = Math.min(HUES.length - 2, Math.floor(x));
-  return mix(HUES[i], HUES[i + 1], x - i);
-});
+// every bar climbs the same ladder of the game's eight thing colors: green at the bottom, then teal, blue, purple, pink,
+// yellow and orange to red at the top, each a solid block of segments
+const HUES = ['#a6e3a1', '#94e1d6', '#89b4fa', '#c5a3fe', '#f5c2e7', '#f9e2af', '#fab387', '#f287a3'];
+const SEG_COLOR = Array.from({ length: SEGS }, (_, k) => HUES[Math.floor((k * HUES.length) / SEGS)]);
 function sizeCanvas() {
   const r = window.devicePixelRatio || 1;
   cv.width = Math.round(cv.clientWidth * r); cv.height = Math.round(cv.clientHeight * r);

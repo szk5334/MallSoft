@@ -308,16 +308,9 @@ class DisplayView(context: Context, private val radio: Radio) : SurfaceView(cont
         val DIM = Color.parseColor("#45475a")
         val SUB = Color.parseColor("#a6adc8")
         val CAP = Color.parseColor("#cdd6f4")
-        // every bar climbs the same ladder of the palette: green at the bottom through teal, sky, blue, lavender,
-        // mauve and pink to red at the top
-        private val HUES = intArrayOf(0xa6e3a1, 0x94e2d5, 0x89dceb, 0x89b4fa, 0xb4befe, 0xcba6f7, 0xf5c2e7, 0xf38ba8)
-        val SEG_COLOR = IntArray(SEGS) { k ->
-            val x = k.toFloat() / (SEGS - 1) * (HUES.size - 1)
-            val i = min(HUES.size - 2, x.toInt())
-            val t = x - i
-            fun ch(c: Int, sh: Int) = (c shr sh) and 0xff
-            fun mix(sh: Int) = (ch(HUES[i], sh) * (1 - t) + ch(HUES[i + 1], sh) * t).roundToInt()
-            Color.rgb(mix(16), mix(8), mix(0))
-        }
+        // every bar climbs the same ladder of the game's eight thing colors: green at the bottom, then teal, blue,
+        // purple, pink, yellow and orange to red at the top, each a solid block of segments
+        private val HUES = intArrayOf(0xa6e3a1, 0x94e1d6, 0x89b4fa, 0xc5a3fe, 0xf5c2e7, 0xf9e2af, 0xfab387, 0xf287a3)
+        val SEG_COLOR = IntArray(SEGS) { k -> HUES[k * HUES.size / SEGS] or (0xff shl 24) }
     }
 }
