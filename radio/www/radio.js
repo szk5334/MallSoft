@@ -176,7 +176,14 @@ const BARS = 20, SEGS = 14;
 const cv = $('spectrum'), g = cv.getContext('2d');
 const bar = new Float32Array(BARS), peakCap = new Float32Array(BARS), capHold = new Float32Array(BARS);
 let looping = false, inFlight = false, lastAt = 0, lastDraw = 0;
-const SEG_COLOR = i => (i >= SEGS - 2 ? '#fab387' : i >= SEGS - 5 ? '#f9e2af' : '#a6e3a1');
+// each bar its own color, bass to treble round the palette: red, peach, yellow, green, teal, sky, blue, lavender, mauve
+const HUES = ['#f38ba8', '#fab387', '#f9e2af', '#a6e3a1', '#94e2d5', '#89dceb', '#89b4fa', '#b4befe', '#cba6f7'];
+const mix = (a, b, t) => '#' + [1, 3, 5].map(i => Math.round(parseInt(a.substr(i, 2), 16) * (1 - t) + parseInt(b.substr(i, 2), 16) * t)
+  .toString(16).padStart(2, '0')).join('');
+const BAR_COLOR = Array.from({ length: BARS }, (_, b) => {
+  const x = (b / (BARS - 1)) * (HUES.length - 1), i = Math.min(HUES.length - 2, Math.floor(x));
+  return mix(HUES[i], HUES[i + 1], x - i);
+});
 function sizeCanvas() {
   const r = window.devicePixelRatio || 1;
   cv.width = Math.round(cv.clientWidth * r); cv.height = Math.round(cv.clientHeight * r);
@@ -187,7 +194,13 @@ function draw() {
   for (let b = 0; b < BARS; b++) {
     const x = Math.round(b * bw), xw = Math.max(1, Math.round(bw * 0.75));
     const lit = Math.round(bar[b] * SEGS);
-    for (let i = 0; i < lit; i++) { g.fillStyle = SEG_COLOR(i); g.fillRect(x, Math.round(h - (i + 1) * sh), xw, Math.max(1, Math.round(sh * 0.7))); }
+    // the lower segments a little dimmer, the top one lit full
+    g.fillStyle = BAR_COLOR[b];
+    for (let i = 0; i < lit; i++) {
+      g.globalAlpha = i === lit - 1 ? 1 : 0.75 + 0.2 * (i / SEGS);
+      g.fillRect(x, Math.round(h - (i + 1) * sh), xw, Math.max(1, Math.round(sh * 0.7)));
+    }
+    g.globalAlpha = 1;
     const c = Math.min(SEGS - 1, Math.round(peakCap[b] * SEGS));
     if (peakCap[b] > 0.02) { g.fillStyle = '#cdd6f4'; g.fillRect(x, Math.round(h - (c + 1) * sh), xw, Math.max(1, Math.round(sh * 0.35))); }
   }
