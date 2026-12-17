@@ -52,7 +52,7 @@ class Stats(private val context: Context, private val radio: Radio) {
         val byName = HashMap<String, Long>()
         for ((k, v) in threadTicks()) {
             val d = v - (threads0[k] ?: 0L)
-            if (d > 0) byName.merge(k.substringAfter(' '), d, Long::plus)
+            if (d > 0) k.substringAfter(' ').let { n -> byName[n] = (byName[n] ?: 0L) + d }
         }
         return byName.entries.sortedByDescending { it.value }.take(8)
             .joinToString("\n") { "  ${it.key}: ${"%.1f".format(it.value / wall)}%" }
