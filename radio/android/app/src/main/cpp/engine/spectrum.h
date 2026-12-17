@@ -33,7 +33,7 @@ public:
     }
 
     // the caller's thread: bars heights from 0 to 255, log-spaced from 40 Hz to 16 kHz, for the sound lagFrames
-    // behind the newest written (what the speaker plays now); 60 dB of range, the loudest bar near full at 0 dBFS
+    // behind the newest written (what the speaker plays now). Each bar spans its own range from kFloor to kTop
     int bars(uint8_t* out, int nBars, int64_t lagFrames, double rate) {
         std::lock_guard<std::mutex> lk(mu_);
         if (nBars < 1) return 0;
@@ -56,13 +56,27 @@ public:
             for (int k = k0; k < k1; k++) peak = std::fmax(peak, std::norm(buf_[k]));
             // a full-scale sine peaks at (kSize / 4)² through the Hann window
             const double db = 10 * std::log10(peak / ((kSize / 4.0) * (kSize / 4.0)) + 1e-12);
-            const double v = (db + 60) / 60;
+            const double t = (b + 0.5) / nBars * kCal - 0.5;
+            const int i = (int) std::fmin(kCal - 2, std::fmax(0.0, std::floor(t)));
+            const double f = std::fmin(1.0, std::fmax(0.0, t - i));
+            const double bottom = kFloor[i] + f * (kFloor[i + 1] - kFloor[i]);
+            const double top = kTop[i] + f * (kTop[i + 1] - kTop[i]);
+            const double v = (db - bottom) / (top - bottom);
             out[b] = (uint8_t) std::lround(255 * std::fmin(1.0, std::fmax(0.0, v)));
         }
         return nBars;
     }
 
 private:
+    // Each of 20 bands' range in dB re a full-scale sine, from our songs at Music 5 (the default level):
+    // the floor is their 10th percentile and the top their 99.5th, so a typical song sits mid-bar and its
+    // peaks reach the red. Other bar counts read between these.
+    static constexpr int kCal = 20;
+    static constexpr float kFloor[kCal] = {-52, -52, -52, -49, -49, -46, -52, -47, -53, -57,
+                                           -62, -66, -72, -75, -79, -83, -85, -88, -91, -96};
+    static constexpr float kTop[kCal] = {-19, -19, -19, -19, -19, -22, -27, -27, -27, -28,
+                                         -29, -31, -36, -38, -41, -45, -48, -50, -52, -55};
+
     // in place, radix 2
     static void fft(std::vector<std::complex<float>>& a) {
         const int n = (int) a.size();

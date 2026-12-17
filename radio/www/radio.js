@@ -13,6 +13,8 @@ const Radio = {
   setLevel: (layer, level) => cap.nativePromise('Radio', 'setLevel', { layer, level }),
   setScape: id => cap.nativePromise('Radio', 'setScape', { id }),
   getDisplay: bars => cap.nativePromise('Radio', 'getDisplay', { bars }),
+  showDisplay: box => cap.nativePromise('Radio', 'showDisplay', box),
+  holdTime: sec => cap.nativePromise('Radio', 'holdTime', { sec }),
   seek: sec => cap.nativePromise('Radio', 'seek', { sec }),
   appInfo: () => cap.nativePromise('Radio', 'appInfo', {}),
   getStats: () => cap.nativePromise('Radio', 'getStats', {}),
@@ -64,22 +66,38 @@ function show(s) {
   $('scape').querySelector('.val').textContent = sc ? sc.name : '';
   $('tag-scape').textContent = sc ? sc.name.toUpperCase() : '';
   $('tag-list').textContent = song.artist.toUpperCase();
+  marqueeRun();
   wake();
 }
 
-// the scrolling title: still when it fits, else round and round at an even reading speed, starting in view
+// The scrolling title: still when it fits, else stepping left a character at a time, four steps a second, round and
+// round, only while a song plays and the screen shows (each step is one small repaint)
+const MARQUEE_MS = 250;
+let marqueeTimer = 0, marqueeStep = 0, marqueeSteps = 0, marqueeCh = 0;
 function marquee() {
   const box = document.querySelector('.marquee'), el = $('marquee');
   const sc = scapes.find(x => x.id === scape);
   const text = song.title ? [song.title, song.artist, sc && sc.name].filter(Boolean).join('  ·  ') : 'MallCore Radio';
   el.textContent = text;
-  box.classList.remove('scroll');
-  const w = el.scrollWidth;
-  if (w <= box.clientWidth) return;
-  el.textContent = text + '  ·  ' + text + '  ·  ';
-  box.classList.add('scroll');
-  box.style.setProperty('--secs', (el.scrollWidth / 2 / 60).toFixed(1) + 's');
+  el.style.transform = '';
+  marqueeStep = 0; marqueeSteps = 0;
+  if (el.scrollWidth > box.clientWidth && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const loop = text + '  ·  ';
+    el.textContent = loop + loop;
+    marqueeCh = el.scrollWidth / (2 * loop.length);
+    marqueeSteps = loop.length;
+  }
+  marqueeRun();
 }
+function marqueeRun() {
+  const on = marqueeSteps > 0 && playing && !document.hidden && !nativeDisplay;
+  if (on && !marqueeTimer) marqueeTimer = setInterval(() => {
+    marqueeStep = (marqueeStep + 1) % marqueeSteps;
+    $('marquee').style.transform = `translateX(${-Math.round(marqueeStep * marqueeCh)}px)`;
+  }, MARQUEE_MS);
+  if (!on && marqueeTimer) { clearInterval(marqueeTimer); marqueeTimer = 0; }
+}
+document.addEventListener('visibilitychange', marqueeRun);
 
 $('play').addEventListener('click', () => {
   (playing ? Radio.pause() : Radio.play()).then(show, () => {});
@@ -169,35 +187,37 @@ for (const b of document.querySelectorAll('[data-window]')) {
   b.addEventListener('click', () => { const id = b.dataset.window; roll(id, $(id).classList.contains('rolled')); });
 }
 
-// The display: while the song plays and the screen shows, the spectrum and the time are asked for about 30 times a
-// second (one request at a time), and draw nothing new while paused. Bars jump up and fall back slowly; each has a
-// cap that holds a moment at its peak, then drops.
-const BARS = 20, SEGS = 14;
+// The display: while the song plays and the screen shows, the spectrum and the time are asked for 20 times a second
+// (one request at a time) on a plain timer, not the screen's frame rate, and the canvas is redrawn only when a lit
+// segment or a cap moved. Bars jump up and fall back slowly; each has a cap that holds a moment at its peak, then drops.
+const BARS = 20, SEGS = 14, FRAME_MS = 50;
 const cv = $('spectrum'), g = cv.getContext('2d');
 const bar = new Float32Array(BARS), peakCap = new Float32Array(BARS), capHold = new Float32Array(BARS);
-let looping = false, inFlight = false, lastAt = 0, lastDraw = 0;
-// every bar climbs the same ladder of the palette: green at the bottom through teal, sky, blue, lavender, mauve and pink
-// to red at the top
-const HUES = ['#a6e3a1', '#94e2d5', '#89dceb', '#89b4fa', '#b4befe', '#cba6f7', '#f5c2e7', '#f38ba8'];
-const mix = (a, b, t) => '#' + [1, 3, 5].map(i => Math.round(parseInt(a.substr(i, 2), 16) * (1 - t) + parseInt(b.substr(i, 2), 16) * t)
-  .toString(16).padStart(2, '0')).join('');
-const SEG_COLOR = Array.from({ length: SEGS }, (_, k) => {
-  const x = (k / (SEGS - 1)) * (HUES.length - 1), i = Math.min(HUES.length - 2, Math.floor(x));
-  return mix(HUES[i], HUES[i + 1], x - i);
-});
+let looping = false, inFlight = false, lastAt = 0;
+// what the canvas shows now, in segments: each bar's lit count, then each cap's place (−1 none)
+const shown = new Int8Array(2 * BARS).fill(-2);
+// every bar climbs the same ladder of the game's eight thing colors: green at the bottom, then teal, blue, purple, pink,
+// yellow and orange to red at the top, each a solid block of segments
+const HUES = ['#a6e3a1', '#94e1d6', '#89b4fa', '#c5a3fe', '#f5c2e7', '#f9e2af', '#fab387', '#f287a3'];
+const SEG_COLOR = Array.from({ length: SEGS }, (_, k) => HUES[Math.floor((k * HUES.length) / SEGS)]);
 function sizeCanvas() {
   const r = window.devicePixelRatio || 1;
   cv.width = Math.round(cv.clientWidth * r); cv.height = Math.round(cv.clientHeight * r);
 }
 function draw() {
+  let same = true;
+  for (let b = 0; b < BARS; b++) {
+    const lit = Math.round(bar[b] * SEGS), c = peakCap[b] > 0.02 ? Math.min(SEGS - 1, Math.round(peakCap[b] * SEGS)) : -1;
+    if (shown[b] !== lit || shown[BARS + b] !== c) { shown[b] = lit; shown[BARS + b] = c; same = false; }
+  }
+  if (same) return;
   const w = cv.width, h = cv.height, bw = w / BARS, sh = h / SEGS;
   g.clearRect(0, 0, w, h);
   for (let b = 0; b < BARS; b++) {
     const x = Math.round(b * bw), xw = Math.max(1, Math.round(bw * 0.75));
-    const lit = Math.round(bar[b] * SEGS);
+    const lit = shown[b], c = shown[BARS + b];
     for (let i = 0; i < lit; i++) { g.fillStyle = SEG_COLOR[i]; g.fillRect(x, Math.round(h - (i + 1) * sh), xw, Math.max(1, Math.round(sh * 0.7))); }
-    const c = Math.min(SEGS - 1, Math.round(peakCap[b] * SEGS));
-    if (peakCap[b] > 0.02) { g.fillStyle = '#cdd6f4'; g.fillRect(x, Math.round(h - (c + 1) * sh), xw, Math.max(1, Math.round(sh * 0.35))); }
+    if (c >= 0) { g.fillStyle = '#cdd6f4'; g.fillRect(x, Math.round(h - (c + 1) * sh), xw, Math.max(1, Math.round(sh * 0.35))); }
   }
 }
 function fall(dt) {
@@ -221,36 +241,40 @@ function onDisplay(d) {
   }
   onProgress(d);
 }
-function frame(t) {
-  const dt = lastDraw ? Math.min(0.1, (t - lastDraw) / 1000) : 0;
-  const due = t - lastAt >= 32;
-  if (!due) { requestAnimationFrame(frame); return; }
-  lastAt = t; lastDraw = t;
+function frame() {
+  // drawn natively: only the scrubber's place, once a second
+  if (nativeDisplay) {
+    if (!inFlight) { inFlight = true; Radio.getDisplay(1).then(d => { inFlight = false; onProgress(d); }, () => { inFlight = false; }); }
+    if (playing && !document.hidden) setTimeout(frame, 1000); else looping = false;
+    return;
+  }
+  const t = performance.now(), dt = lastAt ? Math.min(0.2, (t - lastAt) / 1000) : 0;
+  lastAt = t;
   const still = fall(dt);
   if (playing && !inFlight) {
     inFlight = true;
     Radio.getDisplay(BARS).then(d => { inFlight = false; onDisplay(d); }, () => { inFlight = false; });
   }
   draw();
-  if (playing || still) requestAnimationFrame(frame); else { looping = false; lastDraw = 0; }
+  if ((playing || still) && !document.hidden) setTimeout(frame, FRAME_MS); else looping = false;
 }
 function wake() {
   if (looping || document.hidden) return;
   looping = true; lastAt = 0;
   // the time while paused, once
-  if (!playing) Radio.getDisplay(BARS).then(onProgress, () => {});
-  requestAnimationFrame(frame);
+if (!playing) Radio.getDisplay(BARS).then(onProgress, () => {});
+  frame();
 }
 
 // The scrubber: the song's place, and a drag to anywhere in it. While held it shows where it's pointing; let go, the
 // song crossfades to there, and the bar waits for it (a few seconds at most) before following the song again.
 const scrub = $('scrub');
 let dur = 0, scrubbing = false, seekTo = -1, seekAt = 0;
+// each written only when it changes, so a steady song costs a repaint a second, not one a frame
 function setScrub(sec) {
-  const f = dur > 0 ? Math.min(1, Math.max(0, sec / dur)) : 0;
-  scrub.value = String(Math.round(f * 1000));
-  scrub.style.setProperty('--fill', (f * 100).toFixed(1) + '%');
-  $('elapsed').textContent = clockText(sec);
+  const f = dur > 0 ? Math.min(1, Math.max(0, sec / dur)) : 0, v = String(Math.round(f * 1000)), text = clockText(sec);
+  if (scrub.value !== v) { scrub.value = v; scrub.style.setProperty('--fill', (f * 100).toFixed(1) + '%'); }
+  if ($('elapsed').textContent !== text) $('elapsed').textContent = text;
 }
 function onProgress(d) {
   dur = d.dur || 0;
@@ -263,17 +287,41 @@ function onProgress(d) {
   setScrub(d.pos);
 }
 scrub.addEventListener('pointerdown', () => { scrubbing = true; });
-scrub.addEventListener('input', () => { scrubbing = true; setScrub((Number(scrub.value) / 1000) * dur); });
+scrub.addEventListener('input', () => {
+  scrubbing = true;
+  const sec = (Number(scrub.value) / 1000) * dur;
+  setScrub(sec);
+  if (nativeDisplay) Radio.holdTime(sec).catch(() => {});
+});
 scrub.addEventListener('change', () => {
   scrubbing = false;
   seekTo = (Number(scrub.value) / 1000) * dur; seekAt = performance.now();
   setScrub(seekTo);
   Radio.seek(seekTo).then(show, () => { seekTo = -1; });
+  if (nativeDisplay) setTimeout(() => Radio.holdTime(-1).catch(() => {}), 1500);
 });
-scrub.addEventListener('pointercancel', () => { scrubbing = false; });
+scrub.addEventListener('pointercancel', () => { scrubbing = false; if (nativeDisplay) Radio.holdTime(-1).catch(() => {}); });
 document.addEventListener('visibilitychange', wake);
-window.addEventListener('resize', () => { sizeCanvas(); draw(); marquee(); });
+window.addEventListener('resize', () => { sizeCanvas(); draw(); marquee(); placeDisplay(); });
 sizeCanvas();
+
+// On the phone, Android draws the display (time, spectrum, title, tags) on a layer of its own laid over the page's
+// box, so a frame of the spectrum costs the page nothing; the page keeps the box, and the player stays pinned at the
+// top so the box never moves. Where there's no such layer, the page draws it.
+let nativeDisplay = false, placing = 0;
+function placeDisplay() {
+  placing = 0;
+  const r = document.querySelector('.display').getBoundingClientRect(), b = 2;
+  Radio.showDisplay({ x: r.left + b, y: r.top + b, w: r.width - 2 * b, h: r.height - 2 * b, scale: window.devicePixelRatio || 1 })
+    .then(() => {
+      if (nativeDisplay) return;
+      nativeDisplay = true;
+      document.body.classList.add('native-display');
+      marqueeRun();
+    }, () => {});
+}
+window.addEventListener('scroll', () => { if (!placing) placing = requestAnimationFrame(placeDisplay); }, { passive: true });
+(document.fonts ? document.fonts.ready : Promise.resolve()).then(placeDisplay);
 
 // the clock in the title bar, set on the minute
 function tick() {
@@ -299,6 +347,7 @@ function statsReport(s) {
     `${s.playing ? 'Playing' : 'Paused'}: ${s.levels}; sound ${s.scape}`,
     '',
     `App CPU: ${pct(s.appCpu)} of one core`,
+    ...(s.threads ? ['Busiest threads:', s.threads] : []),
     `Engine render: ${pct(s.engine)}`,
     `  music ${pct(s.music)}, soundscape ${pct(s.scapeCost)}`,
     `  rain ${pct(s.rain)}, noise ${pct(s.noise)}`,
@@ -318,7 +367,7 @@ function statsShow() {
 function statsOpen(open) {
   $('stats').hidden = !open;
   clearInterval(statsTimer);
-  if (open) { statsShow(); statsTimer = setInterval(statsShow, 2000); }
+  if (open) { statsShow(); statsTimer = setInterval(statsShow, 2000); $('stats').scrollIntoView({ block: 'end' }); }
 }
 $('version').addEventListener('click', () => {
   const now = Date.now();
