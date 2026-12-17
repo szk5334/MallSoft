@@ -1,6 +1,6 @@
-// Writes the radio's data from the game's own (mallsort/src/data/music.js and scapes.js) into the app's assets as
-// radio-data.json: every song's id, title, playlist, gain, tempo and tempo group, and the soundscapes, the last also
-// as the lines the engine reads (cpp/engine/scape.h).
+// Writes the radio's data from the game's own (mallsort/src/data/music.js, scapes.js, atc.js and pa.js) into the app's
+// assets as radio-data.json: every song's id, title, playlist, gain, tempo and tempo group; the soundscapes, also as
+// the lines the engine reads (cpp/engine/scape.h); and ATC's and the PA's data as the lines cpp/engine/speech.h reads.
 // Run by `npm run sync` before every build.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -10,6 +10,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 const data = join(here, '..', '..', 'mallsort', 'src', 'data');
 const load = (file, name) => new Function(readFileSync(join(data, file), 'utf8') + `\nreturn ${name};`)();
 const PLAYLISTS = load('music.js', 'PLAYLISTS'), SCAPES = load('scapes.js', 'SCAPES');
+const ATC = load('atc.js', '{ ATC_R, ATC_MIX, ATC_GAP, ATC_CLICK_GAP, ATC_WAIT, ATC_HET, ATC_LUFS, ATC_X }');
+const PA = load('pa.js', '{ PA_LIVE, PA_LUFS }');
 const TIER = { s: 'slow', m: 'mid', u: 'up' };
 
 const songs = [];
@@ -39,8 +41,19 @@ const scapeLines = S => {
   }
   return L.join('\n');
 };
+// ATC and the PA as the lines the engine reads (cpp/engine/speech.h)
+const R = ATC.ATC_R;
+const speech = [
+  ['atc_r', ...R.cutoff_hz, ...R.highpass_hz, ...R.hiss, ...R.drive, ...R.voice, R.flutter_from_q, R.flutter_depth,
+    R.dropouts_from_q, R.crackle_per_s, R.burst, R.click, ...R.tail_s, ...R.carrier_lead_s, R.heterodyne.hz,
+    R.heterodyne.wobble_hz, R.heterodyne.level, R.master].join(' '),
+  ...ATC.ATC_MIX.map(m => 'atc_mix ' + m.join(' ')),
+  ['atc', ...ATC.ATC_GAP, ATC.ATC_CLICK_GAP, ...ATC.ATC_WAIT, ATC.ATC_HET, ATC.ATC_LUFS].join(' '),
+  ...ATC.ATC_X.map(ex => 'atc_x ' + ex.map(t => t.join(' ')).join(' ')),
+  `pa ${PA.PA_LIVE} ${PA.PA_LUFS}`,
+].join('\n');
 const scapes = SCAPES.map(S => ({ id: S.id, name: S.name }));
 const out = join(here, '..', 'android', 'app', 'src', 'main', 'assets', 'radio-data.json');
 mkdirSync(dirname(out), { recursive: true });
-writeFileSync(out, JSON.stringify({ songs, scapes, scapeText: SCAPES.map(scapeLines).join('\n') }));
+writeFileSync(out, JSON.stringify({ songs, scapes, scapeText: SCAPES.map(scapeLines).join('\n'), speechText: speech }));
 console.log(`radio-data.json: ${songs.length} songs`);

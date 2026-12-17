@@ -38,6 +38,10 @@ android {
             }
         }
     }
+    // the ATC and PA voice clips, from the game's music folder
+    sourceSets {
+        main.assets.srcDirs += layout.buildDirectory.dir('generated/radioMusic')
+    }
     // the sound engine (src/main/cpp), for 64- and 32-bit ARM phones
     ndkVersion = "30.0.16248370"
     externalNativeBuild {
@@ -72,6 +76,12 @@ dependencies {
 }
 
 apply from: 'capacitor.build.gradle'
+
+def copyRadioMusic = tasks.register('copyRadioMusic', Copy) {
+    from(rootProject.file('../../mallsort/music')) { include 'atc/*.webm', 'pa/*.webm' }
+    into layout.buildDirectory.dir('generated/radioMusic/music')
+}
+tasks.named('preBuild') { dependsOn copyRadioMusic }
 
 try {
     def servicesJSON = file('google-services.json')

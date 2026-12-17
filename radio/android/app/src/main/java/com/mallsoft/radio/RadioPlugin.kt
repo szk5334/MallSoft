@@ -74,6 +74,8 @@ class RadioPlugin : Plugin() {
             put("music", radio.level(Engine.MUSIC).toDouble())
             put("rain", radio.level(Engine.RAIN).toDouble())
             put("noise", radio.level(Engine.NOISE).toDouble())
+            put("atc", radio.level(Engine.ATC).toDouble())
+            put("pa", radio.level(Engine.PA).toDouble())
             put("scape", radio.scape)
             put("scapes", JSArray().apply { radio.scapes.forEach { put(JSObject().put("id", it.id).put("name", it.name)) } })
         }
@@ -113,10 +115,10 @@ class RadioPlugin : Plugin() {
     @PluginMethod
     fun next(call: PluginCall) = withController(call) { it.seekToNextMediaItem() }
 
-    /** A layer's volume: layer "music", "rain" or "noise", level 0 to 10. */
+    /** A layer's volume: layer "music", "rain", "noise", "atc" or "pa", level 0 to 10. */
     @PluginMethod
     fun setLevel(call: PluginCall) {
-        val layer = when (call.getString("layer")) { "music" -> Engine.MUSIC; "rain" -> Engine.RAIN; "noise" -> Engine.NOISE; else -> -1 }
+        val layer = when (call.getString("layer")) { "music" -> Engine.MUSIC; "rain" -> Engine.RAIN; "noise" -> Engine.NOISE; "atc" -> Engine.ATC; "pa" -> Engine.PA; else -> -1 }
         val level = call.getFloat("level")
         if (layer < 0 || level == null) { call.reject("Unknown layer or level"); return }
         main.post {

@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 
 namespace mc {
@@ -24,6 +25,10 @@ const double kMaster = std::pow(10.0, 8 / 20.0);
 constexpr int kChunk = 4096;            // frames the worker decodes at a time
 
 inline double layerGain(float level) { return level / 5.0 * kBase * kMaster; }
+// ATC and the PA (view/atc.js, view/pa.js): the first one this many s after sound starts, or soon after its volume is
+// turned up from 0; then the gap after each; each plays at 5 as loud as the music at 5 (−30 LUFS)
+constexpr double kAtcFirst[2] = {4, 12}, kPaFirst[2] = {30, 90}, kPaWait[2] = {120, 300}, kSpeakSoon = 0.6, kSpeakTo = -30;
+constexpr double kSpeakFade = 0.05;    // a voice's layer coming on or off
 }  // namespace
 
 Engine::Engine(SourceMaker maker, EventSink sink, uint32_t seed)
@@ -41,7 +46,7 @@ Engine::Engine(SourceMaker maker, EventSink sink, uint32_t seed)
     nzHp_[0].highpass(20); nzHp_[1].highpass(20);
     nzLp_[0].lowpass(kMusTop); nzLp_[1].lowpass(kMusTop);
     scratch_.resize(2 * kChunk);
-    mus_.resize(2 * 8192); amb_.resize(2 * 8192); nz_.resize(2 * 8192);
+    for (auto* b : {&mus_, &amb_, &nz_, &atc_, &pa_}) b->resize(2 * 8192);
 }
 
 Engine::~Engine() {
@@ -83,7 +88,7 @@ bool Engine::setScape(const std::string& id) {
 }
 bool Engine::loading() const {
     for (auto& v : music_.v) if (v->st.load() == Voice::Loading) return true;
-    return false;
+    return atcS_.v.st.load() == Voice::Loading || paS_.v.st.load() == Voice::Loading;
 }
 void Engine::stop() {
     { std::lock_guard<std::mutex> lk(jobMu_); stopping_ = true; }
@@ -212,7 +217,7 @@ void Engine::renderMix(float* out, int n, int64_t c0) {
     int64_t c = c0;
     auto lap = [&](int part) { int64_t t = nowNs(); costNs_[part].fetch_add(t - c, std::memory_order_relaxed); c = t; };
     std::memset(out, 0, sizeof(float) * 2 * n);
-    if ((int) mus_.size() < 2 * n) { mus_.resize(2 * n); amb_.resize(2 * n); nz_.resize(2 * n); }
+    if ((int) mus_.size() < 2 * n) for (auto* b : {&mus_, &amb_, &nz_, &atc_, &pa_}) b->resize(2 * n);
 
     const bool play = playing_.load();
     if (play && !wasPlaying_) master_.hold(1);
@@ -225,12 +230,13 @@ void Engine::renderMix(float* out, int n, int64_t c0) {
         return;
     }
 
-    const double fadeOf[kLayers] = {kMusFade, kAmbFade, kAmbFade};
+    const double fadeOf[kLayers] = {kMusFade, kAmbFade, kAmbFade, kSpeakFade, kSpeakFade};
     float from[kLayers], to[kLayers];
     bool any = false;
     for (int k = 0; k < kLayers; k++) {
         float target = level_[k].load();
-        bool on = target > 0 && (k != kNoise || nzReady_.load()) && (k != kRain || rainReady_.load());
+        bool on = target > 0 && (k != kNoise || nzReady_.load()) && (k != kRain || rainReady_.load()) &&
+                  ((k != kAtc && k != kPa) || atcVol_.load() > 0);
         if (on && !wasOn_[k]) bus_[k].ramp(0, 1, t0, (int64_t) (fadeOf[k] * fs));
         wasOn_[k] = on;
         from[k] = lvl_[k]; to[k] = on ? (float) layerGain(target) : 0.f;
@@ -242,6 +248,8 @@ void Engine::renderMix(float* out, int n, int64_t c0) {
     std::memset(mus_.data(), 0, sizeof(float) * 2 * n);
     std::memset(amb_.data(), 0, sizeof(float) * 2 * n);
     std::memset(nz_.data(), 0, sizeof(float) * 2 * n);
+    std::memset(atc_.data(), 0, sizeof(float) * 2 * n);
+    std::memset(pa_.data(), 0, sizeof(float) * 2 * n);
 
     adoptScape();
     if (wasOn_[kMusic]) {
@@ -261,6 +269,9 @@ void Engine::renderMix(float* out, int n, int64_t c0) {
     lap(kPartScape);
     if (wasOn_[kRain]) rain_->render(amb_.data(), n);
     lap(kPartRain);
+    speakRender(atcS_, kAtc, atc_.data(), n, t0);
+    speakRender(paS_, kPa, pa_.data(), n, t0);
+    lap(kPartSpeech);
     if (wasOn_[kNoise]) {
         const int64_t nl = (int64_t) nzL_.size(), nr = (int64_t) nzR_.size();
         for (int i = 0; i < n; i++) {
@@ -272,13 +283,15 @@ void Engine::renderMix(float* out, int n, int64_t c0) {
     }
     lap(kPartNoise);
 
-    const float duck = duck_.load();
+    const float duck = duck_.load(), atcVol = atcVol_.load(), paVol = paVol_.load();
     for (int i = 0; i < n; i++) {
         const int64_t t = t0 + i;
         const float u = (float) (i + 1) / n;
         float gm = (from[kMusic] + (to[kMusic] - from[kMusic]) * u) * bus_[kMusic].value(t);
         float gs = (from[kRain] + (to[kRain] - from[kRain]) * u) * bus_[kRain].value(t);
         float gn = (from[kNoise] + (to[kNoise] - from[kNoise]) * u) * bus_[kNoise].value(t);
+        float ga = (from[kAtc] + (to[kAtc] - from[kAtc]) * u) * bus_[kAtc].value(t) * atcVol;
+        float gp = (from[kPa] + (to[kPa] - from[kPa]) * u) * bus_[kPa].value(t) * paVol;
         float l = 0, r = 0;
         if (wasOn_[kMusic]) { l += musLp_[0].run(mus_[2 * i] * gm); r += musLp_[1].run(mus_[2 * i + 1] * gm); }
         if (wasOn_[kRain]) { l += amb_[2 * i] * gs; r += amb_[2 * i + 1] * gs; }
@@ -286,6 +299,8 @@ void Engine::renderMix(float* out, int n, int64_t c0) {
             l += nzLp_[0].run(nzHp_[0].run(nz_[2 * i])) * gn;
             r += nzLp_[1].run(nzHp_[1].run(nz_[2 * i + 1])) * gn;
         }
+        if (wasOn_[kAtc]) { l += atc_[2 * i] * ga; r += atc_[2 * i + 1] * ga; }
+        if (wasOn_[kPa]) { l += pa_[2 * i] * gp; r += pa_[2 * i + 1] * gp; }
         const float m = master_.value(t) * duck;
         out[2 * i] = std::fmax(-1.f, std::fmin(1.f, l * m));
         out[2 * i + 1] = std::fmax(-1.f, std::fmin(1.f, r * m));
@@ -358,6 +373,10 @@ double Engine::work() {
         if (v.decoded >= v.decodeTo) v.eof = true;
     };
     for (auto& v : music_.v) fill(*v);
+    fill(atcS_.v);
+    fill(paS_.v);
+    speakWork(atcS_, kAtc, now);
+    speakWork(paS_, kPa, now);
 
     if (level_[kRain].load() > 0 && !rainReady_.load()) {
         rain_.reset(new Rain((uint32_t) (rng_() * 4294967295.0) | 1u));
@@ -382,6 +401,10 @@ bool Engine::load() {
         j = jobs_.front(); jobs_.pop_front();
     }
     Voice& v = *j.v;
+    if (j.uri.compare(0, 4, "atc:") == 0 || j.uri.compare(0, 3, "pa:") == 0) {
+        if (!speakLoad(v, j.uri)) recycle(v);
+        return true;
+    }
     std::unique_ptr<PcmSource> src = maker_(j.uri);
     bool ok = src && src->open() && (j.at <= 0 || src->seek(j.at));
     if (!ok) {
@@ -408,6 +431,111 @@ bool Engine::load() {
     // a song hands over to the next ½ s before its end
     if (v.stopAt == INT64_MAX && src->duration() > 2 * kSongX) v.stopAt = (int64_t) ((src->duration() - kSongX) * kRate);
     v.src = std::move(src);
+    v.st = Voice::Ready;
+    return true;
+}
+
+// ---------- ATC and the PA ----------
+void Engine::setSpeech(const std::string& text, const std::string& atcBase, const std::string& paBase) {
+    auto D = std::make_shared<SpeechData>(parseSpeech(text));
+    {
+        std::lock_guard<std::mutex> lk(speechMu_);
+        speech_ = D;
+        atcBase_ = atcBase; paBase_ = paBase;
+    }
+    paVol_ = (float) (kMusVol * std::pow(10.0, (kSpeakTo - D->paLufs) / 20));
+    atcVol_ = (float) (kMusVol * std::pow(10.0, (kSpeakTo - D->atcLufs) / 20));
+}
+
+// the audio callback's part: a finished one let go, a ready one started, all of it at once (its own clicks and tails
+// are in it); the layer turned off, it goes
+void Engine::speakRender(Speaker& S, Layer layer, float* bus, int n, int64_t t0) {
+    Voice& v = S.v;
+    int st = v.st.load();
+    if (!wasOn_[layer]) {
+        if (st == Voice::Ready || st == Voice::Playing) v.st = Voice::Done;
+        return;
+    }
+    if (st == Voice::Ready) { v.env.hold(1); v.st = Voice::Playing; st = Voice::Playing; S.started++; }
+    if (st != Voice::Playing) return;
+    if (v.exhausted()) { v.st = Voice::Done; return; }
+    mixVoice(v, bus, n, t0);
+}
+
+// the worker's part: when the next is due (the first a while after sound starts, or soon after the volume comes up
+// from 0; the next a gap after one ends), and the next from the bag, each once before any again
+void Engine::speakWork(Speaker& S, Layer layer, double now) {
+    std::shared_ptr<const SpeechData> D;
+    { std::lock_guard<std::mutex> lk(speechMu_); D = speech_; }
+    if (!D) return;
+    const bool on = playing_.load() && level_[layer].load() > 0;
+    const bool atc = layer == kAtc;
+    if (S.v.st.load() == Voice::Done) {
+        recycle(S.v);
+        const double* w = atc ? D->wait : kPaWait;
+        S.due = now + rng_.in(w[0], w[1]);
+    }
+    if (!on) {
+        // off: the next comes soon once turned up again; paused: a while after the sound starts again
+        if (S.due != -2) S.due = level_[layer].load() > 0 ? -1 : -3;
+        S.wasOn = false;
+        return;
+    }
+    if (S.due == -1 || S.due == -3) {
+        const double* f = atc ? kAtcFirst : kPaFirst;
+        S.due = S.due == -3 ? now + kSpeakSoon : now + rng_.in(f[0], f[1]);
+    }
+    S.wasOn = true;
+    if (S.due < 0 || now < S.due || S.v.st.load() != Voice::Idle) return;
+    const int N = atc ? (int) D->exchanges.size() : (int) D->paLive.size();
+    if (N <= 0) return;
+    if (S.bag.empty()) {
+        for (int i = 0; i < N; i++) S.bag.push_back(i);
+        for (int i = N - 1; i > 0; i--) { int j = (int) (rng_() * (i + 1)); std::swap(S.bag[i], S.bag[j]); }
+        if (N > 1 && S.bag.back() == S.last) std::swap(S.bag.front(), S.bag.back());
+    }
+    S.last = S.bag.back(); S.bag.pop_back();
+    const uint32_t seed = (uint32_t) (rng_() * 4294967295.0);
+    S.due = -2;
+    queueLoad(&S.v, (atc ? "atc:" : "pa:") + std::to_string(atc ? S.last : S.last + 1) + ":" + std::to_string(seed), 0, 0);
+}
+
+// the loader's part: the exchange or announcement made whole, its clips decoded here
+bool Engine::speakLoad(Voice& v, const std::string& uri) {
+    std::shared_ptr<const SpeechData> D;
+    std::string atcBase, paBase;
+    {
+        std::lock_guard<std::mutex> lk(speechMu_);
+        D = speech_; atcBase = atcBase_; paBase = paBase_;
+    }
+    if (!D) return false;
+    const bool atc = uri[0] == 'a';
+    const size_t c1 = uri.find(':'), c2 = uri.find(':', c1 + 1);
+    const int which = std::atoi(uri.substr(c1 + 1, c2 - c1 - 1).c_str());
+    Rng r((uint32_t) std::strtoul(uri.substr(c2 + 1).c_str(), nullptr, 10));
+    Draws g([&] { return r(); });
+    ClipLoader clip = [&](const std::string& u, std::vector<float>& out) {
+        std::unique_ptr<PcmSource> s = maker_(u);
+        if (!s || !s->open()) return false;
+        std::vector<float> buf(2 * kChunk);
+        out.clear();
+        for (int got; (got = s->decode(buf.data(), kChunk)) > 0;)
+            for (int i = 0; i < got; i++) out.push_back(buf[2 * i]);
+        return !out.empty();
+    };
+    std::vector<float> pcm;
+    bool ok = atc ? renderAtc(*D, which, g, clip, atcBase, pcm) : renderPa(*D, which, g, clip, paBase, pcm);
+    if (!ok || pcm.empty()) return false;
+    v.src.reset(new BufferSource(std::move(pcm), atc ? 1 : 2));
+    // filled before it may play
+    std::vector<float> buf(2 * kChunk);
+    while (v.ring.writable() >= kChunk) {
+        int got = v.src->decode(buf.data(), kChunk);
+        if (got <= 0) { v.eof = true; break; }
+        v.ring.write(buf.data(), got);
+        v.decoded += got;
+    }
+    v.gain = 1;
     v.st = Voice::Ready;
     return true;
 }

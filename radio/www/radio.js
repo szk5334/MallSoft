@@ -19,7 +19,7 @@ const REPO = 'szk5334/MallSoft';
 const $ = id => document.getElementById(id);
 
 let playing = false;
-const levels = { music: 5, rain: 0, noise: 0 };
+const levels = { music: 5, rain: 0, noise: 0, atc: 3, pa: 3 };
 // the soundscapes, in the game's order, and the one the music plays through
 let scapes = [], scape = '';
 // Rain and Noise step by halves below 3, where they live; above it, and Music throughout, by ones (as in the game)
@@ -92,7 +92,8 @@ function statsReport(s) {
     `App CPU: ${pct(s.appCpu)} of one core`,
     `Engine render: ${pct(s.engine)}`,
     `  music ${pct(s.music)}, soundscape ${pct(s.scapeCost)}`,
-    `  rain ${pct(s.rain)}, noise ${pct(s.noise)}, mix ${pct(s.mix)}`,
+    `  rain ${pct(s.rain)}, noise ${pct(s.noise)}`,
+    `  ATC and PA ${pct(s.speech)}, mix ${pct(s.mix)}`,
     `Callbacks: ${s.callbacks} of ${Math.round(s.framesPerCallback)} frames`,
     `Slowest: ${s.worstMs.toFixed(2)} ms of ${s.worstBudgetMs.toFixed(1)} ms`,
     '',
