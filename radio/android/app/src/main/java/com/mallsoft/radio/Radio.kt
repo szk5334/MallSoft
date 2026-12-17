@@ -37,7 +37,7 @@ class Radio private constructor(context: Context) {
     val upcoming: Song? get() = cued.firstOrNull()?.let { byId[it] }
     var playing = false
         private set
-    private val levels = FloatArray(3)
+    private val levels = FloatArray(KEYS.size)
     /** The soundscapes the music can play through (the game's), and the one it does. */
     val scapes: List<Scape>
     var scape: String = SCAPE_DEFAULT
@@ -57,6 +57,7 @@ class Radio private constructor(context: Context) {
             override fun onSongNeeded() = main.post { cueNext() }.let { }
             override fun onSongFailed(id: String) = main.post { failed(id) }.let { }
         })
+        engine.setSpeech(data.getString("speechText"), SPEECH_BASE + "atc/", SPEECH_BASE + "pa/")
         DEFAULTS.forEachIndexed { k, d -> levels[k] = prefs.getFloat(KEYS[k], d); engine.setLevel(k, levels[k]) }
         val sl = data.getJSONArray("scapes")
         scapes = (0 until sl.length()).map { sl.getJSONObject(it).let { s -> Scape(s.getString("id"), s.getString("name")) } }
@@ -138,8 +139,10 @@ class Radio private constructor(context: Context) {
     companion object {
         /** Where the songs are until the library downloads them: the game's own site. */
         const val MUSIC_BASE = "https://szk5334.github.io/MallSoft/mallsort/music/"
-        private val KEYS = arrayOf("music", "rain", "noise")
-        private val DEFAULTS = floatArrayOf(5f, 0f, 0f)
+        /** The ATC and PA clips, which ship in the app. */
+        const val SPEECH_BASE = "asset:///music/"
+        private val KEYS = arrayOf("music", "rain", "noise", "atc", "pa")
+        private val DEFAULTS = floatArrayOf(5f, 0f, 0f, 3f, 3f)
         private val NEAR = ln(1.06) / ln(2.0)
         private const val DUCK = 0.2f
         private const val SCAPE_DEFAULT = "mall"

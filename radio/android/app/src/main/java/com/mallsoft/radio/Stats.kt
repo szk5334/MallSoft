@@ -39,8 +39,9 @@ class Stats(private val context: Context, private val radio: Radio) {
         val cpu = (Process.getElapsedCpuTime() - cpu0) / 1000.0
         val e = radio.engineStats()
         val d = LongArray(e.size) { e[it] - (eng0.getOrNull(it) ?: 0L) }
-        // the parts' order is Engine.stats()'s: music, soundscape, rain, noise, mix, then total, frames, callbacks
-        val frames = d[6]
+        // the parts' order is Engine.stats()'s: music, soundscape, rain, noise, ATC and PA, mix, then total, frames,
+        // callbacks
+        val frames = d[7]
         val audioNs = frames / 48000.0 * 1e9
         fun share(ns: Long) = if (audioNs > 0) 100.0 * ns / audioNs else 0.0
         val charge = charge()
@@ -48,13 +49,13 @@ class Stats(private val context: Context, private val radio: Radio) {
         return JSONObject().apply {
             put("secs", wall)
             put("appCpu", if (wall > 0) 100 * cpu / wall else 0.0)
-            put("engine", share(d[5]))
-            put("music", share(d[0])); put("scapeCost", share(d[1])); put("rain", share(d[2])); put("noise", share(d[3])); put("mix", share(d[4]))
-            put("callbacks", d[7])
-            put("framesPerCallback", if (d[7] > 0) frames.toDouble() / d[7] else 0.0)
+            put("engine", share(d[6]))
+            put("music", share(d[0])); put("scapeCost", share(d[1])); put("rain", share(d[2])); put("noise", share(d[3])); put("speech", share(d[4])); put("mix", share(d[5]))
+            put("callbacks", d[8])
+            put("framesPerCallback", if (d[8] > 0) frames.toDouble() / d[8] else 0.0)
             // the slowest callback since the engine started, against the time its frames last
-            put("worstMs", e[8] / 1e6)
-            put("worstBudgetMs", e[9] / 48.0)
+            put("worstMs", e[9] / 1e6)
+            put("worstBudgetMs", e[10] / 48.0)
             val level = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
             put("battery", level)
             put("charging", battery.isCharging)
@@ -63,7 +64,7 @@ class Stats(private val context: Context, private val radio: Radio) {
             put("currentMa", battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) / 1000.0)
             put("device", "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}), ${Runtime.getRuntime().availableProcessors()} cores")
             put("playing", radio.playing)
-            put("levels", "Music ${radio.level(Engine.MUSIC)}, Rain ${radio.level(Engine.RAIN)}, Noise ${radio.level(Engine.NOISE)}")
+            put("levels", "Music ${radio.level(Engine.MUSIC)}, Rain ${radio.level(Engine.RAIN)}, Noise ${radio.level(Engine.NOISE)}, ATC ${radio.level(Engine.ATC)}, PA ${radio.level(Engine.PA)}")
             put("scape", radio.scape)
         }
     }

@@ -205,4 +205,15 @@ JNIEXPORT jboolean JNICALL Java_com_mallsoft_radio_Engine_nativeSetScape(JNIEnv*
     return ok;
 }
 
+JNIEXPORT void JNICALL Java_com_mallsoft_radio_Engine_nativeSetSpeech(JNIEnv* env, jobject, jlong p, jstring text, jstring atcBase, jstring paBase) {
+    const char* a = env->GetStringUTFChars(text, nullptr);
+    const char* b = env->GetStringUTFChars(atcBase, nullptr);
+    const char* c = env->GetStringUTFChars(paBase, nullptr);
+    host(p)->engine->setSpeech(a, b, c);
+    env->ReleaseStringUTFChars(text, a);
+    env->ReleaseStringUTFChars(atcBase, b);
+    env->ReleaseStringUTFChars(paBase, c);
+    host(p)->wake();
+}
+
 }  // extern "C"
