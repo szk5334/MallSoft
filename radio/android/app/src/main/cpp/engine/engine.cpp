@@ -587,8 +587,6 @@ bool Engine::speakLoad(Voice& v, const std::string& uri) {
     bool ok = atc ? renderAtc(*D, which, g, clip, atcBase, pcm) : renderPa(*D, which, g, clip, paBase, pcm);
     if (!ok || pcm.empty()) return false;
     v.src.reset(new BufferSource(std::move(pcm), atc ? 1 : 2));
-    // a song started partway counts its place from the song's top
-    if (j.at > 0) v.pos = (int64_t) (j.at * kRate);
     // filled before it may play
     std::vector<float> buf(2 * kChunk);
     while (v.ring.writable() >= kChunk) {
