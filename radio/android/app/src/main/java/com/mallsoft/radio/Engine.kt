@@ -20,7 +20,12 @@ class Engine(assets: AssetManager, seed: Int, private val listener: Listener) {
     fun pause() = nativePause(handle)
     fun setLevel(layer: Int, level: Float) = nativeSetLevel(handle, layer, level)
     fun cue(id: String, uri: String, gain: Float) = nativeCue(handle, id, uri, gain)
+    /** This song next, in place of any cued and not yet started. */
+    fun replaceNext(id: String, uri: String, gain: Float) = nativeReplaceNext(handle, id, uri, gain)
+    /** Hands over to the next song (with the crossfade) as soon as it's ready. */
     fun skip() = nativeSkip(handle)
+    /** How far into the song playing the music is, in seconds of the song. */
+    fun songPos(): Double = nativeSongPos(handle)
     fun duck(gain: Float) = nativeDuck(handle, gain)
     /**
      * The render's costs since the engine started: nanoseconds in the music, the soundscape, Rain, Noise and the mix,
@@ -54,6 +59,8 @@ class Engine(assets: AssetManager, seed: Int, private val listener: Listener) {
     private external fun nativeSetLevel(h: Long, layer: Int, level: Float)
     private external fun nativeCue(h: Long, id: String, uri: String, gain: Float)
     private external fun nativeSkip(h: Long)
+    private external fun nativeReplaceNext(h: Long, id: String, uri: String, gain: Float)
+    private external fun nativeSongPos(h: Long): Double
     private external fun nativeDuck(h: Long, gain: Float)
     private external fun nativeStats(h: Long): LongArray
     private external fun nativeSetScapes(h: Long, text: String)
