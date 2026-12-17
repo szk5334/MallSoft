@@ -9,20 +9,22 @@ namespace {
 constexpr double kC = 343;                       // the speed of sound, m/s
 constexpr int kVar = 8;                          // templates per surface and size
 constexpr double kBins[4] = {0.8, 1.5, 3.0, 5.0};  // drop size bands, mm: audible drops only
-// the patches: distance (m), azimuth (degrees, 0 ahead, 90 right), impacts a second at 8 mm/h, hard/leaves/grass,
-// metres of foliage on the way
+// the corners: azimuth (degrees, 0 ahead, 90 right); soft, airy, hush
+constexpr double kCornerAz[Rain::kCorners] = {-60, 60, 180};
+// the patches, three to a corner: distance (m), azimuth (degrees), impacts a second at 8 mm/h (airy's are 0.7 of soft's,
+// hush's half), hard/leaves/grass, metres of foliage on the way
 struct Patch { double dist, az, rate, mix[3], fol; };
 constexpr Patch kPatch[Rain::kPatches] = {
-    {6.1, 35, 110, {.6, .3, .1}, 0}, {7.6, -60, 120, {.3, .6, .1}, 2}, {9.1, 150, 140, {.5, .2, .3}, 4},
-    {10, -130, 220, {.2, .6, .2}, 6}, {12, 80, 260, {.5, .3, .2}, 3}, {14, -20, 300, {.4, .4, .2}, 8},
-    {18, 110, 420, {.3, .5, .2}, 10}, {22, -95, 500, {.4, .3, .3}, 12}, {28, 10, 650, {.3, .5, .2}, 15},
-    {34, -170, 750, {.3, .4, .3}, 20}};
-constexpr int kOrbiting = 3;                     // the nearest three orbit
+    {6.1, -45, 110, {.6, .3, .1}, 0}, {7.6, 75, 84, {.3, .6, .1}, 2}, {9.1, 165, 70, {.5, .2, .3}, 4},
+    {10, -75, 220, {.2, .6, .2}, 6}, {12, 45, 182, {.5, .3, .2}, 3}, {14, 195, 150, {.4, .4, .2}, 8},
+    {18, -60, 420, {.3, .5, .2}, 10}, {22, 60, 350, {.4, .3, .3}, 12}, {28, 180, 325, {.3, .5, .2}, 15}};
 constexpr double kHissDist = 40, kHissFol = 6;
 constexpr double kDripRate = 0.25;               // eave drips a second
-// the levels: the far field against the patches (the patches 9 dB under it), and the whole, so that the rain plays
-// as loud as the game's storm bed did (−28.9 LUFS times MUS_VOL)
-constexpr float kHiss = 0.00448f, kTex = 0.530f;
+// the levels: the far field against the patches (the patches 9 dB under it), the corners as loud as each other, the
+// rain behind 12 dB under them, and the whole, so that the rain plays as loud as the game's storm bed did (−28.9 LUFS
+// times MUS_VOL)
+constexpr float kHiss = 0.00448f, kTex = 0.530f, kOut = 0.8470f, kBg = 0.00319f;
+constexpr double kCornerDb[Rain::kCorners] = {-1.73, 2.27, -0.53};
 constexpr float kDrip = 1.3f / 7;
 // the wind's rush at a full gust, against the rain
 constexpr float kRush = 0.081f;   // 5 dB over the rain at 250 Hz
@@ -45,6 +47,17 @@ inline double gauss(Rng& r) {
     return std::sqrt(-2 * std::log(u)) * std::cos(2 * kPi * v);
 }
 inline double db(double x) { return std::pow(10.0, x / 20); }
+// a shelving biquad (RBJ, slope 1): db above hz (high) or below it
+inline void shelf(Biquad& q, double hz, double dB, bool high) {
+    const double A = std::pow(10.0, dB / 40), w = 2 * kPi * hz / kRate, c = std::cos(w), al = std::sin(w) / 2 * std::sqrt(2.0);
+    const double r = 2 * std::sqrt(A) * al, s = high ? 1 : -1;
+    const double a0 = (A + 1) - s * (A - 1) * c + r;
+    q.b0 = A * ((A + 1) + s * (A - 1) * c + r) / a0;
+    q.b1 = -2 * s * A * ((A - 1) + s * (A + 1) * c) / a0;
+    q.b2 = A * ((A + 1) + s * (A - 1) * c - r) / a0;
+    q.a1 = 2 * s * ((A - 1) - s * (A + 1) * c) / a0;
+    q.a2 = ((A + 1) - s * (A - 1) * c - r) / a0;
+}
 inline float white(uint32_t& s) {
     s ^= s << 13; s ^= s >> 17; s ^= s << 5;
     return (float) (int32_t) s * (1.f / 2147483648.f);
@@ -97,29 +110,51 @@ Rain::Rain(uint32_t seed) : rng_(seed) {
         const Patch& P = kPatch[i];
         s.r0 = P.dist; s.fol = P.fol; s.rate = (float) P.rate;
         for (int k = 0; k < 3; k++) s.mix[k] = (float) P.mix[k];
-        s.orbits = i < kOrbiting;
-        s.az0 = s.orbits ? rng_.in(0, 2 * kPi) : P.az * kPi / 180;
-        s.speed = (i % 2 ? 1 : -1) * rng_.in(0.5, 1.5);
-        s.wobble.init(rng_, 0.05); s.drift.init(rng_, 0.03);
+        s.corner = i % kCorners;
+        s.az0 = P.az * kPi / 180;
         s.nextEv = -std::log(1 - rng_()) / P.rate * kRate;
     }
     for (int k = 0; k < kSectors; k++) {
         Src& s = src_[kPatches + k];
         s.hiss = true; s.r0 = kHissDist; s.fol = kHissFol;
-        s.az0 = 2 * kPi * (k + rng_.in(-0.3, 0.3)) / kSectors;
+        s.corner = k % kCorners;
+        s.az0 = (kCornerAz[s.corner] + 25.0 * (k / kCorners - 1) + rng_.in(-8, 8)) * kPi / 180;
         s.ns = (uint32_t) (rng_() * 4294967295.0) | 1u;
     }
+    for (auto& s : bg_) s.ns = (uint32_t) (rng_() * 4294967295.0) | 1u;
     for (int k = 0; k < kObjs; k++) {
         Obj& o = obj_[k];
-        o.solid = k % 2 == 0;
-        o.w = o.solid ? rng_.in(0.8, 2.2) : rng_.in(1.5, 3.5);
-        o.cap = o.solid ? 18 : 7;
-        o.rho = o.solid ? 0.6 : 0.15;
-        o.r0 = rng_.in(3, 9);
-        o.speed = (k % 2 ? 1 : -1) * rng_.in(0.6, 1.2);
-        o.az0 = rng_.in(0, 2 * kPi);
-        o.wobble.init(rng_, 0.05); o.drift.init(rng_, 0.03);
+        if (k < kCorners) {
+            // a wanderer: between two corners, in toward the center and back out; two solid, one porous
+            o.solid = k != 1;
+            o.w = o.solid ? rng_.in(0.8, 2.0) : rng_.in(1.5, 3.0);
+            o.cap = o.solid ? 18 : 7;
+            o.rho = o.solid ? 0.6 : 0.15;
+            o.r0 = 5.5; o.reach = 0.7;
+            o.speed = (k % 2 ? 1 : -1) * rng_.in(0.15, 0.3);
+            o.az0 = (kCornerAz[k] + 60) * kPi / 180;
+        } else {
+            // a reflective patch orbiting the center: it mostly reflects, and shades only a little
+            o.solid = true; o.w = rng_.in(1.2, 2.0); o.cap = 6; o.rho = 0.7;
+            o.r0 = rng_.in(3.5, 6); o.reach = 0.1;
+            o.speed = (k % 2 ? 1 : -1) * rng_.in(0.6, 1.0);
+            o.az0 = rng_.in(0, 2 * kPi);
+        }
+        o.wobble.init(rng_, 0.03); o.drift.init(rng_, 0.02);
     }
+    // the corners' sounds: soft rounds its drops at 3 kHz and eases the top 5 dB from 2 kHz; airy takes 7 dB of body
+    // below 300 Hz and 2 dB of top from 4 kHz; hush rounds its drops at 2 kHz, takes 6 dB from 1.2 kHz and rolls off
+    // above 5 kHz
+    for (int e = 0; e < 2; e++) {
+        cn_[0].drops[e].lowpass(3000); shelf(cn_[0].a[e], 2000, -5, true);
+        shelf(cn_[1].a[e], 300, -7, false); shelf(cn_[1].b[e], 4000, -2, true);
+        cn_[2].drops[e].lowpass(2000); shelf(cn_[2].a[e], 1200, -6, true); cn_[2].b[e].lowpass(5000);
+        shelf(bgSh_[e], 2000, -5, true);
+    }
+    cn_[0].lp = true; cn_[0].dropGain = (float) db(-2);
+    cn_[1].two = true;
+    cn_[2].lp = true; cn_[2].two = true;
+    for (int k = 0; k < kCorners; k++) { cn_[k].gain = (float) db(kCornerDb[k]); lean_[k].init(rng_, 1.0 / 120); }
     gust_.init(rng_, 0.08); gdir_.init(rng_, 0.02);
     spell_.init(rng_, 0.004); breath_.init(rng_, 0.12); sheet_.init(rng_, 0.15);
     for (auto& w : wn_) w = (uint32_t) (rng_() * 4294967295.0) | 1u;
@@ -208,20 +243,31 @@ void Rain::control() {
     t_ += dt;
     gust = gust_.at(t_);
     rt_ = rate_.load() * std::exp(0.22 * gust);
+    // the corners' lean: three slow waves and a soft choice between them, so one leads, then another; each corner
+    // between 6 dB down and 4 dB up
+    {
+        double z[kCorners], top = -1e9, sum = 0;
+        for (int k = 0; k < kCorners; k++) { z[k] = 2.5 * lean_[k].at(t_); top = std::fmax(top, z[k]); }
+        for (int k = 0; k < kCorners; k++) { z[k] = std::exp(z[k] - top); sum += z[k]; }
+        for (int k = 0; k < kCorners; k++) {
+            lean0_[k] = lean1_[k];
+            lean1_[k] = (float) std::fmin(db(4), std::fmax(db(-6), std::sqrt(kCorners * z[k] / sum)));
+            if (t_ <= dt * 1.5) lean0_[k] = lean1_[k];
+        }
+        // the rain behind swells with the rest
+        bgG_[0] = bgG_[1]; bgG_[1] = (float) (kBg * std::sqrt(rt_ / std::fmax(0.5, (double) rate_.load())));
+        if (t_ <= dt * 1.5) bgG_[0] = bgG_[1];
+    }
     gd = gdir0_ + gdir_.at(t_);
     windStep(dt);
     for (auto& o : obj_) {
-        double rr = o.r0 * std::fmax(0.4, 1 + 0.175 * o.wobble.at(t_));
+        double rr = o.r0 * std::fmax(0.25, 1 + o.reach * o.wobble.at(t_));
         double th = o.az0 + o.speed / o.r0 * t_ + 0.3 * o.drift.at(t_);
         o.x = rr * std::sin(th); o.y = rr * std::cos(th);
     }
     for (int i = 0; i < kSrc; i++) {
         Src& s = src_[i];
-        if (s.orbits) {
-            double rr = s.r0 * std::fmax(0.4, 1 + 0.1 * s.wobble.at(t_));
-            double th = s.az0 + s.speed / s.r0 * t_ + 0.3 * s.drift.at(t_);
-            s.x = rr * std::sin(th); s.y = rr * std::cos(th);
-        } else if (s.x == 0 && s.y == 0) {
+        if (s.x == 0 && s.y == 0) {
             s.x = s.r0 * std::sin(s.az0); s.y = s.r0 * std::cos(s.az0);
         }
         const double dist = std::fmax(1.0, std::hypot(s.x, s.y));
@@ -315,18 +361,21 @@ void Rain::control() {
 void Rain::render(float* out, int n) {
     static const float a1k = (float) (1 - std::exp(-2 * kPi * 1000 / kRate));
     static const float aDrip = (float) (1 - std::exp(-2 * kPi * 3500 / kRate));
-    float x[kCtl], tl[kCtl], tr[kCtl], hl[kCtl], hr[kCtl];
+    float x[kCtl], tl[kCorners][kCtl], tr[kCorners][kCtl], hl[kCorners][kCtl], hr[kCorners][kCtl];
     int i = 0;
     while (i < n) {
         if (ctl_ == 0) control();
         const int m = std::min(n - i, kCtl - ctl_);
-        std::fill(tl, tl + m, 0.f); std::fill(tr, tr + m, 0.f); std::fill(hl, hl + m, 0.f); std::fill(hr, hr + m, 0.f);
+        for (int k = 0; k < kCorners; k++) {
+            std::fill(tl[k], tl[k] + m, 0.f); std::fill(tr[k], tr[k] + m, 0.f);
+            std::fill(hl[k], hl[k] + m, 0.f); std::fill(hr[k], hr[k] + m, 0.f);
+        }
         for (int k = 0; k < kSrc; k++) {
             Src& s = src_[k];
             if (s.hiss) for (int j = 0; j < m; j++) x[j] = hissSample(s);
             else std::copy(&bus_[k * kCtl + ctl_], &bus_[k * kCtl + ctl_] + m, x);
-            float* L = s.hiss ? hl : tl;
-            float* R = s.hiss ? hr : tr;
+            float* L = s.hiss ? hl[s.corner] : tl[s.corner];
+            float* R = s.hiss ? hr[s.corner] : tr[s.corner];
             float* H = &hist_[k * kHist];
             // the gains move from the last control step's to this one's across the step
             const float dLo = (s.gLo[1] - s.gLo[0]) / kCtl, dHi = (s.gHi[1] - s.gHi[0]) / kCtl;
@@ -334,7 +383,7 @@ void Rain::render(float* out, int n) {
             float sp = s.split;
             for (int j = 0; j < m; j++) {
                 const float u = (float) (ctl_ + j + 1);
-                sp += a1k * (x[j] - sp);
+                sp += a1k * (x[j] - sp) + 1e-20f;   // a floor far below hearing keeps the quiet gaps out of denormals
                 const float lo = sp, hi = x[j] - sp;
                 const float y = (s.gLo[0] + dLo * u) * lo + (s.gHi[0] + dHi * u) * hi;
                 L[j] += y * (s.gL[0] + dL * u); R[j] += y * (s.gR[0] + dR * u);
@@ -344,36 +393,62 @@ void Rain::render(float* out, int n) {
             // the reflections off the solid objects: a delayed copy, from the object's side
             for (int o = 0; o < kObjs; o++) {
                 if (s.rg[o] <= 0.01f && s.rg0[o] <= 0.01f) continue;
-                const float dg = (s.rg[o] - s.rg0[o]) / kCtl, dd = (s.tau[o] - s.tau0[o]) / kCtl;
-                for (int j = 0; j < m; j++) {
-                    const float u = (float) (ctl_ + j + 1);
-                    const float rp = (float) (histPos_ + j) - (s.tau0[o] + dd * u) + kHist;
-                    const int ri = (int) rp;
-                    const float fr = rp - ri;
-                    const float v = (s.rg0[o] + dg * u) * (H[ri & (kHist - 1)] * (1 - fr) + H[(ri + 1) & (kHist - 1)] * fr);
-                    L[j] += v * s.rgL[o]; R[j] += v * s.rgR[o];
+                // the delay moves by well under a frame in a step, so it's held at the step's middle
+                const float dg = (s.rg[o] - s.rg0[o]) / kCtl;
+                const float tau = s.tau0[o] + (s.tau[o] - s.tau0[o]) * (ctl_ + 0.5f * m) / kCtl;
+                const float rp = (float) histPos_ - tau + kHist;
+                const int ri = (int) rp & (kHist - 1);
+                const float fr = rp - (int) rp, gl = s.rgL[o], gr = s.rgR[o], g0 = s.rg0[o] + dg * (float) (ctl_ + 1);
+                const float* Hr = H + ri;
+                if (ri + m + 1 <= kHist) {
+                    for (int j = 0; j < m; j++) {
+                        const float v = (g0 + dg * (float) j) * (Hr[j] + (Hr[j + 1] - Hr[j]) * fr);
+                        L[j] += v * gl; R[j] += v * gr;
+                    }
+                } else {
+                    for (int j = 0; j < m; j++) {
+                        const float a = H[(ri + j) & (kHist - 1)], b = H[(ri + j + 1) & (kHist - 1)];
+                        const float v = (g0 + dg * (float) j) * (a + (b - a) * fr);
+                        L[j] += v * gl; R[j] += v * gr;
+                    }
                 }
             }
         }
         const float* D = &bus_[kPatches * kCtl + ctl_];
-        const float dW = (rush_[1] - rush_[0]) / kCtl;
+        const float dW = (rush_[1] - rush_[0]) / kCtl, dB = (bgG_[1] - bgG_[0]) / kCtl;
+        float dLean[kCorners];
+        for (int k = 0; k < kCorners; k++) dLean[k] = (lean1_[k] - lean0_[k]) / kCtl;
         for (int j = 0; j < m; j++) {
-            dripLp_ += aDrip * (D[j] - dripLp_);
+            const float u = (float) (ctl_ + j + 1);
+            float L = 0, R = 0;
+            // each corner through its own sound, at its lean
+            for (int k = 0; k < kCorners; k++) {
+                Corner& C = cn_[k];
+                float cl = kTex * C.dropGain * tl[k][j], cr = kTex * C.dropGain * tr[k][j];
+                if (C.lp) { cl = C.drops[0].run(cl); cr = C.drops[1].run(cr); }
+                cl = C.a[0].run(cl + kHiss * hl[k][j]); cr = C.a[1].run(cr + kHiss * hr[k][j]);
+                if (C.two) { cl = C.b[0].run(cl); cr = C.b[1].run(cr); }
+                const float g = C.gain * (lean0_[k] + dLean[k] * u);
+                L += g * cl; R += g * cr;
+            }
+            // the rain behind it all
+            const float bg = bgG_[0] + dB * u;
+            L += bg * bgSh_[0].run(hissSample(bg_[0])); R += bg * bgSh_[1].run(hissSample(bg_[1]));
+            // the drips
+            dripLp_ += aDrip * (D[j] - dripLp_) + 1e-20f;
+            L += kTex * dripLp_ * dripPan_[0]; R += kTex * dripLp_ * dripPan_[1];
             // the rush: each ear its own noise, low-passed once for air and twice for body
-            const float w = rush_[0] + dW * (float) (ctl_ + j + 1);
-            float wl = 0, wr = 0;
+            const float w = rush_[0] + dW * u;
             if (w > 1e-6f) {
                 for (int e = 0; e < 2; e++) {
                     float* f = rlp_[e];
                     f[0] += rushA_ * (white(wn_[e]) - f[0]);
                     f[1] += rushA_ * (f[0] - f[1]);
-                    (e ? wr : wl) = w * (f[1] + 0.25f * f[0]);
+                    (e ? R : L) += w * (f[1] + 0.25f * f[0]) * (e ? rushR_ : rushL_);
                 }
             }
-            const float L = kTex * (tl[j] + dripLp_ * dripPan_[0]) + kHiss * hl[j] + wl * rushL_;
-            const float R = kTex * (tr[j] + dripLp_ * dripPan_[1]) + kHiss * hr[j] + wr * rushR_;
-            out[2 * (i + j)] += hp_[0].run(L);
-            out[2 * (i + j) + 1] += hp_[1].run(R);
+            out[2 * (i + j)] += kOut * hp_[0].run(L);
+            out[2 * (i + j) + 1] += kOut * hp_[1].run(R);
         }
         histPos_ = (histPos_ + m) & (kHist - 1);
         ctl_ += m; i += m;

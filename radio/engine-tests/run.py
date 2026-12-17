@@ -218,12 +218,12 @@ def main():
         check(f'soundscape {S["id"]}', e < -80, ('exact' if e < -300 else f'{e:.1f} dB') + ' from the model of the game\'s graph')
         print(f'  {S["id"]:9s} {100 * cpu:.3f}%')
 
-    # the made rain: as loud as the game's storm bed was (−28.9 LUFS × MUS_VOL, which is −43.8 LUFS: about −44.7 dBFS
-    # RMS for its spectrum), within 1 dB; its octave bands, against 1 kHz, within 2 dB of the design's v6 render
-    # (docs/mallcore-rain-thunder-design.md)
-    want = {125: 5.6, 250: 2.7, 500: 0.4, 1000: 0.0, 2000: 1.2, 4000: -1.9}
+    # the made rain: as loud as the game's storm bed was (−28.9 LUFS × MUS_VOL, which is −43.8 LUFS: about −43.9 dBFS
+    # RMS for its spectrum), within 1 dB; its octave bands, against 1 kHz, within 2 dB of the design's triangle-drift
+    # render over four minutes, long enough for each corner to have led (docs/mallcore-rain-thunder-design.md)
+    want = {125: 5.0, 250: 2.9, 500: 1.4, 1000: 0.0, 2000: -1.5, 4000: -6.0}
     for mmh in (8,):
-        cpu = float(run('rain', 60, mmh, os.path.join(tmp, 'rain.f32')))
+        cpu = float(run('rain', 240, mmh, os.path.join(tmp, 'rain.f32')))
         r = f32(os.path.join(tmp, 'rain.f32')).reshape(-1, 2)
         ok = bool(np.isfinite(r).all())
         lvl = db(float(np.sqrt(np.mean(r ** 2))), 1.0)
@@ -232,7 +232,7 @@ def main():
         got = {c: band(c) - band(1000) for c in want}
         off = max(abs(got[c] - want[c]) for c in want)
         name = f'{mmh} mm/h'
-        check(f'rain {name}: level', ok and abs(lvl + 44.7) <= 1, f'{lvl:.1f} dBFS RMS')
+        check(f'rain {name}: level', ok and abs(lvl + 43.9) <= 1, f'{lvl:.1f} dBFS RMS')
         check(f'rain {name}: spectrum', off <= 2, 'octaves ' + ' '.join(f'{got[c]:+.1f}' for c in want) + f' (off by {off:.1f} dB at most)')
         print(f'  rain {name}: {100 * cpu:.3f}% of a core')
 
