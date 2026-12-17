@@ -10,6 +10,8 @@ const Radio = {
   setLevel: (layer, level) => cap.nativePromise('Radio', 'setLevel', { layer, level }),
   setScape: id => cap.nativePromise('Radio', 'setScape', { id }),
   appInfo: () => cap.nativePromise('Radio', 'appInfo', {}),
+  getStats: () => cap.nativePromise('Radio', 'getStats', {}),
+  resetStats: () => cap.nativePromise('Radio', 'resetStats', {}),
   openUrl: options => cap.nativePromise('Radio', 'openUrl', options),
   addListener: (event, fn) => cap.addListener('Radio', event, data => data && fn(data)),
 };
@@ -76,10 +78,59 @@ for (const b of $('scape').querySelectorAll('.step')) {
 Radio.addListener('state', show);
 Radio.getState().then(show);
 
+// Stats: five taps on the version line open a panel of what the radio costs on this phone, refreshed every 2 s,
+// with a report to copy and paste
+let statsTimer = 0, taps = 0, tapAt = 0, version = '';
+const pct = v => v.toFixed(2) + '%';
+function statsReport(s) {
+  const m = Math.floor(s.secs / 60), sec = Math.round(s.secs % 60);
+  return [
+    `MallCore Radio ${version} stats, over ${m} min ${sec} s`,
+    s.device,
+    `${s.playing ? 'Playing' : 'Paused'}: ${s.levels}; sound ${s.scape}`,
+    '',
+    `App CPU: ${pct(s.appCpu)} of one core`,
+    `Engine render: ${pct(s.engine)}`,
+    `  music ${pct(s.music)}, soundscape ${pct(s.scapeCost)}`,
+    `  rain ${pct(s.rain)}, noise ${pct(s.noise)}, mix ${pct(s.mix)}`,
+    `Callbacks: ${s.callbacks} of ${Math.round(s.framesPerCallback)} frames`,
+    `Slowest: ${s.worstMs.toFixed(2)} ms of ${s.worstBudgetMs.toFixed(1)} ms`,
+    '',
+    `Battery: ${s.battery}%${s.charging ? ', charging' : ''}`,
+    `Drain: ${s.drainPctPerHour.toFixed(1)}%/h` + (s.drainMahPerHour >= 0 ? `, ${s.drainMahPerHour.toFixed(0)} mAh/h` : ''),
+    `Current now: ${s.currentMa.toFixed(0)} mA`,
+  ].join('\n');
+}
+function statsShow() {
+  Radio.getStats().then(s => { $('stats-text').textContent = statsReport(s); }, () => {});
+}
+function statsOpen(open) {
+  $('stats').hidden = !open;
+  clearInterval(statsTimer);
+  if (open) { statsShow(); statsTimer = setInterval(statsShow, 2000); }
+}
+$('version').addEventListener('click', () => {
+  const now = Date.now();
+  taps = now - tapAt < 800 ? taps + 1 : 1;
+  tapAt = now;
+  if (taps >= 5) { taps = 0; statsOpen($('stats').hidden); }
+});
+$('stats-close').addEventListener('click', () => statsOpen(false));
+$('stats-reset').addEventListener('click', () => { Radio.resetStats().then(statsShow, () => {}); });
+$('stats-copy').addEventListener('click', () => {
+  const text = $('stats-text').textContent, b = $('stats-copy');
+  const done = () => { b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy report'; }, 1500); };
+  navigator.clipboard.writeText(text).then(done, () => {
+    const t = document.createElement('textarea');
+    t.value = text; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); done();
+  });
+});
+
 // Updates: each build is a GitHub release tagged radio-v<version> (test builds: radio-test-<build>, marked
 // prerelease). A newer one shows a button that opens its APK in the browser, which downloads and installs it.
 async function checkForUpdate() {
   const me = await Radio.appInfo();
+  version = me.version;
   $('version').textContent = 'Version ' + me.version;
   const test = me.version.endsWith('-test');
   const res = await fetch(`https://api.github.com/repos/${REPO}/releases?per_page=30`);

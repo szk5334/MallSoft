@@ -34,6 +34,7 @@ class RadioPlugin : Plugin() {
     private var controller: MediaController? = null
     private val main = Handler(Looper.getMainLooper())
     private val radio by lazy { Radio.of(context) }
+    private var stats: Stats? = null
     private val onRadio: () -> Unit = { notifyListeners("state", state(), true) }
 
     private val listener = object : Player.Listener {
@@ -121,6 +122,20 @@ class RadioPlugin : Plugin() {
         main.post {
             radio.setLevel(layer, level)
             call.resolve(state())
+        }
+    }
+
+    /** The Stats panel's numbers since it was first opened or last reset (Stats). */
+    @PluginMethod
+    fun getStats(call: PluginCall) {
+        main.post { call.resolve(JSObject((stats ?: Stats(context, radio).also { stats = it }).read().toString())) }
+    }
+
+    @PluginMethod
+    fun resetStats(call: PluginCall) {
+        main.post {
+            (stats ?: Stats(context, radio).also { stats = it }).reset()
+            call.resolve()
         }
     }
 

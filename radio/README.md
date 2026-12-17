@@ -12,6 +12,8 @@ engine on Android's audio thread.
     notification and Bluetooth controls; audio focus and headphones coming out.
   - `RadioPlugin.kt`: the screens' remote control (play, pause, next, the volumes, state events, the installed
     version, opening links, the soundscape).
+  - `Stats.kt`: the Stats panel's numbers (five taps on the version line): the engine's render cost by part, the
+    app's CPU and the battery's drain, as a report to copy.
   - `MainActivity.kt`: the WebView host.
 - `android/app/src/main/cpp/`: the sound engine.
   - `engine/`: plain C++, also built on Linux by the tests. `engine.cpp` mixes the music (two voices crossing ½ s

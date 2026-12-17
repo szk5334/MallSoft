@@ -94,6 +94,11 @@ public:
     void stop();
     // how many frames the callback has rendered
     int64_t frames() const { return now_.load(); }
+    // what rendering has cost since the engine started: nanoseconds in each part, the frames and callbacks, and the
+    // slowest callback (its nanoseconds and frames), for the Stats panel
+    enum Part { kPartMusic = 0, kPartScape, kPartRain, kPartNoise, kPartMix, kParts };
+    struct Stats { int64_t ns[kParts] = {}, total = 0, frames = 0, calls = 0, maxNs = 0, maxFrames = 0; };
+    Stats stats() const;
     // any voice still loading (for the tests)
     bool loading() const;
     // the rain's clock, in seconds (the tests run it on rendered frames instead of the wall)
@@ -101,6 +106,7 @@ public:
 
 private:
     struct Group;
+    void renderMix(float* out, int n, int64_t c0);
     void mixVoice(Voice& v, float* bus, int n, int64_t t0);
     void runGroup(Group& g, float* bus, int n, int64_t t0);
     void recycle(Voice& v);
@@ -122,6 +128,8 @@ private:
 
     // the audio callback's own
     std::vector<float> mus_, amb_, nz_;
+    // its costs (stats())
+    std::atomic<int64_t> costNs_[kParts] = {}, costTotal_{0}, costFrames_{0}, costCalls_{0}, costMaxNs_{0}, costMaxFrames_{0};
     float lvl_[kLayers] = {0, 0, 0};       // the volumes, eased toward level_
     Env master_;                            // pausing: down over ⅓ s
     bool wasPlaying_ = false, wasOn_[kLayers] = {false, false, false};

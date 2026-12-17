@@ -173,6 +173,18 @@ JNIEXPORT void JNICALL Java_com_mallsoft_radio_Engine_nativeSetLevel(JNIEnv*, jo
 }
 JNIEXPORT void JNICALL Java_com_mallsoft_radio_Engine_nativeSkip(JNIEnv*, jobject, jlong p) { host(p)->engine->skip(); }
 JNIEXPORT void JNICALL Java_com_mallsoft_radio_Engine_nativeDuck(JNIEnv*, jobject, jlong p, jfloat g) { host(p)->engine->setDuck(g); }
+// the render's costs: music, soundscape, rain, noise and mix nanoseconds, then the total, frames, callbacks, and the
+// slowest callback's nanoseconds and frames
+JNIEXPORT jlongArray JNICALL Java_com_mallsoft_radio_Engine_nativeStats(JNIEnv* env, jobject, jlong p) {
+    Engine::Stats s = host(p)->engine->stats();
+    jlong v[Engine::kParts + 5];
+    for (int k = 0; k < Engine::kParts; k++) v[k] = s.ns[k];
+    v[Engine::kParts] = s.total; v[Engine::kParts + 1] = s.frames; v[Engine::kParts + 2] = s.calls;
+    v[Engine::kParts + 3] = s.maxNs; v[Engine::kParts + 4] = s.maxFrames;
+    jlongArray a = env->NewLongArray(Engine::kParts + 5);
+    env->SetLongArrayRegion(a, 0, Engine::kParts + 5, v);
+    return a;
+}
 JNIEXPORT void JNICALL Java_com_mallsoft_radio_Engine_nativeCue(JNIEnv* env, jobject, jlong p, jstring id, jstring uri, jfloat gain) {
     const char* a = env->GetStringUTFChars(id, nullptr);
     const char* b = env->GetStringUTFChars(uri, nullptr);

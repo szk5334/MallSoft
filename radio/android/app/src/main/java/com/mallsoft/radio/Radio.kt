@@ -77,6 +77,8 @@ class Radio private constructor(context: Context) {
     fun duck(on: Boolean) = engine.duck(if (on) DUCK else 1f)
 
     fun level(layer: Int) = levels[layer]
+    /** The engine's render costs (Engine.stats). */
+    fun engineStats(): LongArray = engine.stats()
     fun setLevel(layer: Int, level: Float) {
         levels[layer] = level.coerceIn(0f, 10f)
         prefs.edit().putFloat(KEYS[layer], levels[layer]).apply()

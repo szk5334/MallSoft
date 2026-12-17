@@ -180,8 +180,37 @@ void Engine::runGroup(Group& g, float* bus, int n, int64_t t0) {
         if (v->st.load() == Voice::Playing) mixVoice(*v, bus, n, t0);
 }
 
+Engine::Stats Engine::stats() const {
+    Stats s;
+    for (int k = 0; k < kParts; k++) s.ns[k] = costNs_[k].load(std::memory_order_relaxed);
+    s.total = costTotal_.load(std::memory_order_relaxed);
+    s.frames = costFrames_.load(std::memory_order_relaxed);
+    s.calls = costCalls_.load(std::memory_order_relaxed);
+    s.maxNs = costMaxNs_.load(std::memory_order_relaxed);
+    s.maxFrames = costMaxFrames_.load(std::memory_order_relaxed);
+    return s;
+}
+
+namespace {
+inline int64_t nowNs() {
+    return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+}  // namespace
+
 void Engine::render(float* out, int n) {
+    const int64_t c0 = nowNs();
+    renderMix(out, n, c0);
+    const int64_t c = nowNs() - c0;
+    costTotal_.fetch_add(c, std::memory_order_relaxed);
+    costFrames_.fetch_add(n, std::memory_order_relaxed);
+    costCalls_.fetch_add(1, std::memory_order_relaxed);
+    if (c > costMaxNs_.load(std::memory_order_relaxed)) { costMaxNs_.store(c, std::memory_order_relaxed); costMaxFrames_.store(n, std::memory_order_relaxed); }
+}
+
+void Engine::renderMix(float* out, int n, int64_t c0) {
     const int64_t t0 = now_.load(), fs = kRate;
+    int64_t c = c0;
+    auto lap = [&](int part) { int64_t t = nowNs(); costNs_[part].fetch_add(t - c, std::memory_order_relaxed); c = t; };
     std::memset(out, 0, sizeof(float) * 2 * n);
     if ((int) mus_.size() < 2 * n) { mus_.resize(2 * n); amb_.resize(2 * n); nz_.resize(2 * n); }
 
@@ -217,6 +246,7 @@ void Engine::render(float* out, int n) {
     adoptScape();
     if (wasOn_[kMusic]) {
         runGroup(music_, mus_.data(), n, t0);
+        lap(kPartMusic);
         // through the soundscape, and the ones still ringing out
         for (int k = 0; k < 2; k++) {
             if (!ringing_[k]) continue;
@@ -228,7 +258,9 @@ void Engine::render(float* out, int n) {
             for (int i = 0; i < n; i++) scape_->run(mus_[2 * i], mus_[2 * i + 1]);
     } else skip_ = false;
     for (int k = 0; k < 2; k++) if (ringing_[k] && ringLeft_[k] <= 0) retire(ringing_[k]);
+    lap(kPartScape);
     if (wasOn_[kRain]) rain_->render(amb_.data(), n);
+    lap(kPartRain);
     if (wasOn_[kNoise]) {
         const int64_t nl = (int64_t) nzL_.size(), nr = (int64_t) nzR_.size();
         for (int i = 0; i < n; i++) {
@@ -238,6 +270,7 @@ void Engine::render(float* out, int n) {
             if (++nzPos_[1] == nr) nzPos_[1] = 0;
         }
     }
+    lap(kPartNoise);
 
     const float duck = duck_.load();
     for (int i = 0; i < n; i++) {
@@ -257,6 +290,7 @@ void Engine::render(float* out, int n) {
         out[2 * i] = std::fmax(-1.f, std::fmin(1.f, l * m));
         out[2 * i + 1] = std::fmax(-1.f, std::fmin(1.f, r * m));
     }
+    lap(kPartMix);
     now_ += n;
 }
 
