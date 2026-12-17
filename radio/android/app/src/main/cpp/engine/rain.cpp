@@ -25,7 +25,7 @@ constexpr double kDripRate = 0.25;               // eave drips a second
 constexpr float kHiss = 0.00448f, kTex = 0.530f;
 constexpr float kDrip = 1.3f / 7;
 // the wind's rush at a full gust, against the rain
-constexpr float kRush = 0.0457f;   // the rush equals the rain at 250 Hz
+constexpr float kRush = 0.081f;   // 5 dB over the rain at 250 Hz
 constexpr double kGustRise = 20, kGustLull = 60;   // median seconds: a gust's rise, the calm between gusts
 constexpr double kDrive = 6;                       // the wind across the drops at a full gust, m/s
 
