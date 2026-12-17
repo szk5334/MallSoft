@@ -24,3 +24,11 @@ body{display:flex;align-items:center;justify-content:center;
 .btn:focus-visible{outline:2px dotted var(--btxt);outline-offset:-6px}
 .big{min-height:96px;font-size:44px}
 .status{padding:6px 10px;font-size:15px;color:#a6adc8;box-shadow:var(--field);margin:0 4px 2px}
+.row{display:flex;gap:12px}
+.row .big{flex:1}
+#next{flex:0 0 34%;font-size:36px}
+.mix{display:flex;flex-direction:column;gap:10px;padding:12px}
+.level{display:grid;grid-template-columns:1fr 64px 64px 64px;align-items:center;gap:8px}
+.level .name{font-size:20px;font-weight:700}
+.level .val{text-align:center;font-size:24px;font-weight:700;color:var(--accent);font-variant-numeric:tabular-nums}
+.step{min-height:56px;font-size:28px;padding:0}

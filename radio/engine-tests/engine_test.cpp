@@ -1,0 +1,165 @@
+// The engine's test driver: each command runs one piece of the engine on files run.py makes, and prints or writes what
+// run.py checks against the game's JS, scipy and the Web Audio spec.
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <fstream>
+#include <map>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "engine.h"
+
+using namespace mc;
+
+static std::vector<float> readF32(const std::string& path) {
+    std::ifstream f(path, std::ios::binary | std::ios::ate);
+    size_t n = (size_t) f.tellg() / 4;
+    std::vector<float> v(n);
+    f.seekg(0);
+    f.read((char*) v.data(), n * 4);
+    return v;
+}
+static void writeF32(const std::string& path, const std::vector<float>& v) {
+    std::ofstream f(path, std::ios::binary);
+    f.write((const char*) v.data(), v.size() * 4);
+}
+
+// raw 48 kHz stereo float32, as ffmpeg writes it
+class FileSource : public PcmSource {
+public:
+    explicit FileSource(std::string path) : path_(std::move(path)) {}
+    bool open() override {
+        f_ = std::fopen(path_.c_str(), "rb");
+        if (!f_) return false;
+        std::fseek(f_, 0, SEEK_END);
+        frames_ = std::ftell(f_) / 8;
+        std::fseek(f_, 0, SEEK_SET);
+        return true;
+    }
+    ~FileSource() override { if (f_) std::fclose(f_); }
+    double duration() const override { return frames_ / 48000.0; }
+    bool seek(double s) override { return std::fseek(f_, (long) std::llround(s * 48000) * 8, SEEK_SET) == 0; }
+    int decode(float* out, int max) override { return (int) std::fread(out, 8, max, f_); }
+
+private:
+    std::string path_;
+    FILE* f_ = nullptr;
+    long frames_ = 0;
+};
+
+int main(int argc, char** argv) {
+    std::string cmd = argc > 1 ? argv[1] : "";
+    if (cmd == "biquad") {   // biquad lp|hp hz in out
+        Biquad b;
+        b.set(std::string(argv[2]) == "hp", std::atof(argv[3]));
+        auto x = readF32(argv[4]);
+        for (auto& s : x) s = b.run(s);
+        writeF32(argv[5], x);
+    } else if (cmd == "noise") {   // noise secs seed out
+        writeF32(argv[4], noiseLoop(48000, std::atof(argv[2]), (uint32_t) std::strtoul(argv[3], nullptr, 10)));
+    } else if (cmd == "rng") {   // rng seed count
+        Rng r((uint32_t) std::strtoul(argv[2], nullptr, 10));
+        for (int i = 0, n = std::atoi(argv[3]); i < n; i++) std::printf("%.17g\n", r());
+    } else if (cmd == "pan") {   // pan p l r
+        float l = std::atof(argv[3]), r = std::atof(argv[4]);
+        mc::pan(std::atof(argv[2]), l, r);
+        std::printf("%.9g %.9g\n", l, r);
+    } else if (cmd == "env") {   // env in|out v frames: the curve at every frame
+        Env e;
+        e.cross(std::string(argv[2]) == "in", std::atof(argv[3]), 0, std::atoll(argv[4]));
+        for (int64_t t = 0; t <= std::atoll(argv[4]); t++) std::printf("%.9g\n", e.value(t));
+    } else if (cmd == "mix") {   // mix dir secs: the whole engine on the files in dir; a log of what happened
+        std::string dir = argv[2];
+        double secs = std::atof(argv[3]);
+        std::vector<std::pair<double, std::string>> log;
+        int64_t frame = 0;
+        StormData sd;
+        sd.bedUri = dir + "/bed.f32"; sd.thunderUri = dir + "/thunder.f32";
+        sd.bedSecs = 320.1; sd.lufs = -28.7; sd.clapGain = 1.2589;
+        sd.claps = {{0.0, 16.6}, {17.6, 9.4}, {28.0, 35.5}, {64.5, 27.6}, {93.1, 33.7}};
+        std::vector<std::string> songs = {"a", "b", "c", "d", "e", "f"};
+        size_t nextSong = 0;
+        Engine* E = nullptr;
+        std::mutex logMu;
+        auto sink = [&](int ev, const std::string& id) {
+            std::lock_guard<std::mutex> lk(logMu);
+            log.push_back({frame / 48000.0, std::to_string(ev) + ":" + id});
+            if ((ev == kMusicNeeded || ev == kMusicFailed) && nextSong < songs.size()) {
+                const std::string& s = songs[nextSong++];
+                E->cueMusic(s, dir + "/" + s + ".f32", 1.0f);
+            }
+        };
+        Engine engine([](const std::string& uri) { return std::unique_ptr<PcmSource>(new FileSource(uri)); }, sink, sd, 12345);
+        E = &engine;
+        engine.setClock([&] { return frame / 48000.0; });
+        std::thread loader([&] { while (engine.load()) {} });
+        for (int i = 0; i < 2; i++) { const std::string& s = songs[nextSong++]; engine.cueMusic(s, dir + "/" + s + ".f32", 1.0f); }
+        for (int k = 0; k < kLayers; k++) engine.setLevel((Layer) k, 5);
+        engine.play();
+        const int N = 960;   // 20 ms blocks
+        std::vector<float> out(2 * N), all;
+        double renderSecs = 0;
+        bool paused = false;
+        for (int64_t b = 0; frame < secs * 48000; b++) {
+            if (b % 10 == 0) {
+                engine.work();
+                while (engine.loading()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                engine.work();
+            }
+            // a pause at 40 s for 2 s
+            double t = frame / 48000.0;
+            if (!paused && t >= 40 && t < 42) { engine.pause(); paused = true; std::lock_guard<std::mutex> lk(logMu); log.push_back({t, "pause"}); }
+            if (paused && t >= 42) { engine.play(); paused = false; std::lock_guard<std::mutex> lk(logMu); log.push_back({t, "play"}); }
+            auto c0 = std::chrono::steady_clock::now();
+            engine.render(out.data(), N);
+            renderSecs += std::chrono::duration<double>(std::chrono::steady_clock::now() - c0).count();
+            all.insert(all.end(), out.begin(), out.end());
+            frame += N;
+        }
+        engine.stop();
+        loader.join();
+        writeF32(dir + "/out.f32", all);
+        for (auto& [t, s] : log) std::printf("%.3f %s\n", t, s.c_str());
+        std::printf("claps %d\n", engine.clapsStarted());
+        std::printf("cpu %.6f\n", renderSecs / secs);
+    } else if (cmd == "cpu") {   // cpu dir secs layers: render cost alone, for the layers given (m, s, n)
+        std::string dir = argv[2], layers = argv[4];
+        double secs = std::atof(argv[3]);
+        StormData sd;
+        sd.bedUri = dir + "/bed.f32"; sd.thunderUri = dir + "/thunder.f32"; sd.bedSecs = 320.1;
+        sd.claps = {{0.0, 16.6}};
+        Engine* E = nullptr;
+        int64_t frame = 0;
+        Engine engine([](const std::string& uri) { return std::unique_ptr<PcmSource>(new FileSource(uri)); },
+                      [&](int ev, const std::string&) { if (ev == kMusicNeeded) E->cueMusic("a", dir + "/a.f32", 1); }, sd, 7);
+        E = &engine;
+        engine.setClock([&] { return frame / 48000.0; });
+        std::thread loader([&] { while (engine.load()) {} });
+        engine.cueMusic("a", dir + "/a.f32", 1); engine.cueMusic("b", dir + "/b.f32", 1);
+        if (layers.find('m') != std::string::npos) engine.setLevel(kMusic, 5);
+        if (layers.find('s') != std::string::npos) engine.setLevel(kStorm, 5);
+        if (layers.find('n') != std::string::npos) engine.setLevel(kNoise, 5);
+        engine.play();
+        const int N = 960;
+        std::vector<float> out(2 * N);
+        double renderSecs = 0;
+        for (int64_t b = 0; frame < secs * 48000; b++) {
+            if (b % 10 == 0) { engine.work(); while (engine.loading()) std::this_thread::sleep_for(std::chrono::milliseconds(1)); engine.work(); }
+            auto c0 = std::chrono::steady_clock::now();
+            engine.render(out.data(), N);
+            renderSecs += std::chrono::duration<double>(std::chrono::steady_clock::now() - c0).count();
+            frame += N;
+        }
+        engine.stop();
+        loader.join();
+        std::printf("%.6f\n", renderSecs / secs);
+    } else {
+        std::fprintf(stderr, "usage: engine_test biquad|noise|rng|pan|env|mix|cpu ...\n");
+        return 2;
+    }
+    return 0;
+}

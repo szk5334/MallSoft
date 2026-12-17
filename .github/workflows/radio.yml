@@ -1,5 +1,5 @@
 # Builds MallCore Radio's APK, signs it and publishes it as a GitHub release.
-#   main:          release radio-v0.1.<build>, the one the radio's update check offers.
+#   main:          release radio-v0.2.<build>, the one the radio's update check offers.
 #   other branches: prerelease radio-test-<build>, for trying a branch on the phone; it replaces the last one.
 # Signing needs two repository secrets (Settings → Secrets and variables → Actions):
 #   RADIO_KEYSTORE      the release keystore, base64
@@ -8,7 +8,7 @@ name: MallCore Radio
 
 on:
   push:
-    paths: ['radio/**', 'mallsort/music/doppler/03.webm', '.github/workflows/radio.yml']
+    paths: ['radio/**', 'mallsort/music/storm/**', 'mallsort/src/data/music.js', 'mallsort/src/data/storm.js', '.github/workflows/radio.yml']
   workflow_dispatch:
   workflow_call:   # from the Inbox workflow, after it unpacks radio files onto main
 
@@ -39,16 +39,16 @@ jobs:
         run: |
           build=${{ github.run_number }}
           if [ "${{ github.ref }}" = "refs/heads/main" ]; then
-            version=0.1.$build; tag=radio-v$version; pre=false
+            version=0.2.$build; tag=radio-v$version; pre=false
           else
-            version=0.1.$build-test; tag=radio-test-$build; pre=true
+            version=0.2.$build-test; tag=radio-test-$build; pre=true
           fi
           printf 'build=%s\nversion=%s\ntag=%s\npre=%s\n' "$build" "$version" "$tag" "$pre" | tee -a "$GITHUB_OUTPUT"
       - name: Web screens into the app
         working-directory: radio
         run: |
           npm ci
-          npx cap sync android
+          npm run sync
       - name: Release key
         env:
           RADIO_KEYSTORE: ${{ secrets.RADIO_KEYSTORE }}

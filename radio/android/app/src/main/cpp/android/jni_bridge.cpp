@@ -1,0 +1,195 @@
+// The engine on Android: its audio stream (AAudio, in power-saving mode, so the phone can fill big buffers rarely),
+// its worker and loader threads, and the calls from and to Kotlin (com.mallsoft.radio.Engine).
+#include <aaudio/AAudio.h>
+#include <android/asset_manager_jni.h>
+#include <jni.h>
+
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <thread>
+
+#include "codec_source.h"
+#include "engine.h"
+
+using namespace mc;
+
+namespace {
+
+constexpr double kStopAfterQuiet = 2;   // seconds of nothing to hear before the stream closes
+
+struct Host {
+    JavaVM* vm = nullptr;
+    jobject listener = nullptr;
+    jmethodID onEvent = nullptr;
+    jobject assetsRef = nullptr;
+    AAssetManager* assets = nullptr;
+    std::unique_ptr<Engine> engine;
+    std::thread worker, loader;
+    std::atomic<bool> stopping{false}, reopen{false};
+    std::mutex mu;
+    std::condition_variable cv;
+    AAudioStream* stream = nullptr;
+
+    JNIEnv* env() {
+        JNIEnv* e = nullptr;
+        vm->GetEnv((void**) &e, JNI_VERSION_1_6);
+        return e;
+    }
+    void wake() { cv.notify_all(); }
+};
+
+aaudio_data_callback_result_t onAudio(AAudioStream*, void* user, void* data, int32_t frames) {
+    static_cast<Host*>(user)->engine->render(static_cast<float*>(data), frames);
+    return AAUDIO_CALLBACK_RESULT_CONTINUE;
+}
+
+// a lost device (headphones out, Bluetooth gone): the worker opens a new stream on what's there now
+void onAudioError(AAudioStream*, void* user, aaudio_result_t) {
+    auto* h = static_cast<Host*>(user);
+    h->reopen = true;
+    h->wake();
+}
+
+void openStream(Host& h) {
+    AAudioStreamBuilder* b = nullptr;
+    if (AAudio_createStreamBuilder(&b) != AAUDIO_OK) return;
+    AAudioStreamBuilder_setFormat(b, AAUDIO_FORMAT_PCM_FLOAT);
+    AAudioStreamBuilder_setChannelCount(b, 2);
+    AAudioStreamBuilder_setSampleRate(b, kRate);
+    AAudioStreamBuilder_setSharingMode(b, AAUDIO_SHARING_MODE_SHARED);
+    AAudioStreamBuilder_setPerformanceMode(b, AAUDIO_PERFORMANCE_MODE_POWER_SAVING);
+    if (__builtin_available(android 28, *)) {
+        AAudioStreamBuilder_setUsage(b, AAUDIO_USAGE_MEDIA);
+        AAudioStreamBuilder_setContentType(b, AAUDIO_CONTENT_TYPE_MUSIC);
+    }
+    AAudioStreamBuilder_setDataCallback(b, onAudio, &h);
+    AAudioStreamBuilder_setErrorCallback(b, onAudioError, &h);
+    if (AAudioStreamBuilder_openStream(b, &h.stream) == AAUDIO_OK) {
+        if (AAudioStream_requestStart(h.stream) != AAUDIO_OK) { AAudioStream_close(h.stream); h.stream = nullptr; }
+    } else {
+        h.stream = nullptr;
+    }
+    AAudioStreamBuilder_delete(b);
+}
+
+void closeStream(Host& h) {
+    if (!h.stream) return;
+    AAudioStream_requestStop(h.stream);
+    AAudioStream_close(h.stream);
+    h.stream = nullptr;
+}
+
+void attach(Host& h) {
+    JNIEnv* e = nullptr;
+    h.vm->AttachCurrentThread(&e, nullptr);
+}
+
+// the worker: the engine's rounds, and the stream opened while there's something to hear, closed when there isn't
+void workerLoop(Host* h) {
+    attach(*h);
+    double quietSince = -1;
+    while (!h->stopping) {
+        double wait = h->engine->work();
+        bool quiet = h->engine->quiet();
+        double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        if (h->reopen.exchange(false)) closeStream(*h);
+        if (!quiet) {
+            quietSince = -1;
+            if (!h->stream) openStream(*h);
+        } else if (h->stream) {
+            if (quietSince < 0) quietSince = now;
+            else if (now - quietSince >= kStopAfterQuiet) closeStream(*h);
+        }
+        std::unique_lock<std::mutex> lk(h->mu);
+        h->cv.wait_for(lk, std::chrono::duration<double>(wait));
+    }
+    closeStream(*h);
+    h->vm->DetachCurrentThread();
+}
+
+void loaderLoop(Host* h) {
+    attach(*h);
+    while (h->engine->load()) {}
+    h->vm->DetachCurrentThread();
+}
+
+Host* host(jlong p) { return reinterpret_cast<Host*>(p); }
+
+}  // namespace
+
+extern "C" {
+
+JNIEXPORT jlong JNICALL Java_com_mallsoft_radio_Engine_nativeCreate(JNIEnv* env, jobject self, jobject assets,
+                                                                      jstring bedUri, jstring thunderUri, jdouble bedSecs,
+                                                                      jdouble lufs, jdouble clapGain, jdoubleArray claps, jint seed) {
+    auto* h = new Host();
+    env->GetJavaVM(&h->vm);
+    h->listener = env->NewGlobalRef(self);
+    h->onEvent = env->GetMethodID(env->GetObjectClass(self), "onEngineEvent", "(ILjava/lang/String;)V");
+    h->assetsRef = env->NewGlobalRef(assets);
+    h->assets = AAssetManager_fromJava(env, h->assetsRef);
+
+    StormData sd;
+    const char* s = env->GetStringUTFChars(bedUri, nullptr); sd.bedUri = s; env->ReleaseStringUTFChars(bedUri, s);
+    s = env->GetStringUTFChars(thunderUri, nullptr); sd.thunderUri = s; env->ReleaseStringUTFChars(thunderUri, s);
+    sd.bedSecs = bedSecs; sd.lufs = lufs; sd.clapGain = clapGain;
+    jsize n = env->GetArrayLength(claps);
+    jdouble* c = env->GetDoubleArrayElements(claps, nullptr);
+    for (jsize i = 0; i + 1 < n; i += 2) sd.claps.emplace_back(c[i], c[i + 1]);
+    env->ReleaseDoubleArrayElements(claps, c, JNI_ABORT);
+
+    AAssetManager* am = h->assets;
+    h->engine.reset(new Engine(
+        [am](const std::string& uri) { return makeCodecSource(am, uri); },
+        [h](int ev, const std::string& id) {
+            JNIEnv* e = h->env();
+            if (!e) return;
+            jstring js = e->NewStringUTF(id.c_str());
+            e->CallVoidMethod(h->listener, h->onEvent, (jint) ev, js);
+            if (e->ExceptionCheck()) e->ExceptionClear();
+            e->DeleteLocalRef(js);
+        },
+        sd, (uint32_t) seed));
+    h->worker = std::thread(workerLoop, h);
+    h->loader = std::thread(loaderLoop, h);
+    return reinterpret_cast<jlong>(h);
+}
+
+JNIEXPORT void JNICALL Java_com_mallsoft_radio_Engine_nativeDestroy(JNIEnv* env, jobject, jlong p) {
+    Host* h = host(p);
+    h->stopping = true;
+    h->engine->stop();
+    h->wake();
+    h->worker.join();
+    h->loader.join();
+    h->engine.reset();
+    env->DeleteGlobalRef(h->listener);
+    env->DeleteGlobalRef(h->assetsRef);
+    delete h;
+}
+
+JNIEXPORT void JNICALL Java_com_mallsoft_radio_Engine_nativePlay(JNIEnv*, jobject, jlong p) {
+    host(p)->engine->play(); host(p)->wake();
+}
+JNIEXPORT void JNICALL Java_com_mallsoft_radio_Engine_nativePause(JNIEnv*, jobject, jlong p) {
+    host(p)->engine->pause(); host(p)->wake();
+}
+JNIEXPORT void JNICALL Java_com_mallsoft_radio_Engine_nativeSetLevel(JNIEnv*, jobject, jlong p, jint layer, jfloat level) {
+    host(p)->engine->setLevel((Layer) layer, level); host(p)->wake();
+}
+JNIEXPORT void JNICALL Java_com_mallsoft_radio_Engine_nativeSkip(JNIEnv*, jobject, jlong p) { host(p)->engine->skip(); }
+JNIEXPORT void JNICALL Java_com_mallsoft_radio_Engine_nativeDuck(JNIEnv*, jobject, jlong p, jfloat g) { host(p)->engine->setDuck(g); }
+JNIEXPORT void JNICALL Java_com_mallsoft_radio_Engine_nativeCue(JNIEnv* env, jobject, jlong p, jstring id, jstring uri, jfloat gain) {
+    const char* a = env->GetStringUTFChars(id, nullptr);
+    const char* b = env->GetStringUTFChars(uri, nullptr);
+    host(p)->engine->cueMusic(a, b, gain);
+    env->ReleaseStringUTFChars(id, a);
+    env->ReleaseStringUTFChars(uri, b);
+    host(p)->wake();
+}
+
+}  // extern "C"

@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "description": "MallCore Radio: an offline music radio and alarm clock for Android",
   "scripts": {
-    "sync": "cap sync android"
+    "sync": "node tools/radio-data.mjs && cap sync android"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.0",
