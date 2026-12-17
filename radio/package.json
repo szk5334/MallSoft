@@ -1,6 +1,7 @@
 {
   "name": "mallcore-radio",
   "private": true,
+  "license": "GPL-3.0-only",
   "version": "0.1.0",
   "description": "MallCore Radio: an offline music radio and alarm clock for Android",
   "scripts": {
