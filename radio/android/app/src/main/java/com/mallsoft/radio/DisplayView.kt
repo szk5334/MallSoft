@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.os.Handler
 import android.os.HandlerThread
@@ -19,7 +20,8 @@ import kotlin.math.roundToInt
  * The player's display: the time, the spectrum, the scrolling title and the lit tags, drawn on a surface of its own
  * that lies over the page's display box. Android composites it alone, so a new frame of the spectrum costs a small
  * drawing on this view's thread and nothing from the page. It draws only while the surface exists (the app in front,
- * the screen on), redraws only what changed, and stops once the radio is paused and the bars have fallen.
+ * the screen on), redraws only what changed (in software: a spectrum frame repaints only the bars' box), and stops
+ * once the radio is paused and the bars have fallen.
  *
  * Sizes are the page's CSS pixels times [scale], so it lines up with the page's layout.
  */
@@ -48,6 +50,7 @@ class DisplayView(context: Context, private val radio: Radio) : SurfaceView(cont
     private var step = 0
     private var stepAt = 0L
     private var tags = Tags()
+    private val barsBox = Rect()   // where the bars are drawn, in the surface's pixels
 
     private data class Tags(val scape: String = "", val rain: Boolean = false, val liked: Boolean = false,
                             val list: String = "", val playing: Boolean = false, val hasSong: Boolean = false)
@@ -136,11 +139,17 @@ class DisplayView(context: Context, private val radio: Radio) : SurfaceView(cont
             if (shown[b] != lit || shown[BARS + b] != c) { shown[b] = lit; shown[BARS + b] = c; barsSame = false }
         }
         if (barsSame && !dirty) return
+        // drawn in software: a change to the text repaints the whole surface, a spectrum frame only the bars' box
+        // (the rest of the last frame is kept)
+        val full = dirty || barsBox.isEmpty
         synchronized(lock) {
             if (!surfaceUp) return
-            val c: Canvas = try { holder.lockHardwareCanvas() } catch (e: Exception) { null } ?: return
-            dirty = false
-            try { render(c) } finally { holder.unlockCanvasAndPost(c) }
+            val box = if (full) null else Rect(barsBox)
+            val c: Canvas = try { holder.lockCanvas(box) } catch (e: Exception) { null } ?: return
+            try {
+                // the surface may hand back more than the box (a buffer it couldn't keep): then all of it is drawn
+                if (box == null || box != barsBox) { dirty = false; render(c) } else { c.clipRect(barsBox); c.drawColor(LCD); bars(c) }
+            } finally { holder.unlockCanvasAndPost(c) }
         }
     }
 
@@ -164,26 +173,9 @@ class DisplayView(context: Context, private val radio: Radio) : SurfaceView(cont
         // the bars, right of the time: up to 200 px wide
         val sw = min(200 * s, w - pad - (timeEnd + 12 * s))
         if (sw > 40 * s) {
-            val sx = w - pad - sw
-            val sh = 56 * s
-            val bw = sw / BARS
-            val segH = sh / SEGS
-            for (b in 0 until BARS) {
-                val x = sx + (b * bw).roundToInt()
-                val xw = max(1f, (bw * 0.75f).roundToInt().toFloat())
-                for (i in 0 until shown[b]) {
-                    paint.color = SEG_COLOR[i]
-                    val y = pad + sh - (i + 1) * segH
-                    c.drawRect(x, y.roundToInt().toFloat(), x + xw, (y + max(1f, segH * 0.7f)).roundToInt().toFloat(), paint)
-                }
-                val k = shown[BARS + b]
-                if (k >= 0) {
-                    paint.color = CAP
-                    val y = pad + sh - (k + 1) * segH
-                    c.drawRect(x, y.roundToInt().toFloat(), x + xw, (y + max(1f, segH * 0.35f)).roundToInt().toFloat(), paint)
-                }
-            }
-        }
+            barsBox.set((w - pad - sw).toInt(), pad.toInt(), (w - pad).toInt() + 1, (pad + 56 * s).toInt() + 1)
+            bars(c)
+        } else barsBox.setEmpty()
         // the title: still when it fits, else stepping left a character at a time, round and round
         paint.textSize = 32 * s
         paint.color = MAUVE
@@ -224,6 +216,31 @@ class DisplayView(context: Context, private val radio: Radio) : SurfaceView(cont
             paint.color = SUB
             val lw = paint.measureText(tags.list)
             if (w - pad - lw >= x) c.drawText(tags.list, w - pad - lw, row3Base, paint)
+        }
+    }
+
+    private fun bars(c: Canvas) {
+        val s = scale
+        val sx = barsBox.left.toFloat()
+        val top = barsBox.top.toFloat()
+        val sw = (barsBox.width() - 1).toFloat()
+        val sh = 56 * s
+        val bw = sw / BARS
+        val segH = sh / SEGS
+        for (b in 0 until BARS) {
+            val x = sx + (b * bw).roundToInt()
+            val xw = max(1f, (bw * 0.75f).roundToInt().toFloat())
+            for (i in 0 until shown[b]) {
+                paint.color = SEG_COLOR[i]
+                val y = top + sh - (i + 1) * segH
+                c.drawRect(x, y.roundToInt().toFloat(), x + xw, (y + max(1f, segH * 0.7f)).roundToInt().toFloat(), paint)
+            }
+            val k = shown[BARS + b]
+            if (k >= 0) {
+                paint.color = CAP
+                val y = top + sh - (k + 1) * segH
+                c.drawRect(x, y.roundToInt().toFloat(), x + xw, (y + max(1f, segH * 0.35f)).roundToInt().toFloat(), paint)
+            }
         }
     }
 
