@@ -7,6 +7,9 @@ const Radio = {
   play: () => cap.nativePromise('Radio', 'play', {}),
   pause: () => cap.nativePromise('Radio', 'pause', {}),
   next: () => cap.nativePromise('Radio', 'next', {}),
+  back: () => cap.nativePromise('Radio', 'back', {}),
+  rate: value => cap.nativePromise('Radio', 'rate', { value }),
+  setFilter: (filter, id, on) => cap.nativePromise('Radio', 'setFilter', { filter, id, on }),
   setLevel: (layer, level) => cap.nativePromise('Radio', 'setLevel', { layer, level }),
   setScape: id => cap.nativePromise('Radio', 'setScape', { id }),
   appInfo: () => cap.nativePromise('Radio', 'appInfo', {}),
@@ -17,6 +20,19 @@ const Radio = {
 };
 const REPO = 'szk5334/MallSoft';
 const $ = id => document.getElementById(id);
+// the controls' icons (the game's Media Player's), on a 100 × 100 box
+const ICONS = {
+  play: 'M30 16L84 50L30 84Z',
+  pause: 'M22 16H42V84H22ZM58 16H78V84H58Z',
+  next: 'M10 20L44 50L10 80ZM44 20L78 50L44 80ZM78 20H90V80H78Z',
+  back: 'M90 20L56 50L90 80ZM56 20L22 50L56 80ZM10 20H22V80H10Z',
+  up: 'M8 44H26V90H8ZM32 44L48 12C51 6 62 7 62 18V38H84C91 38 95 44 93 50L86 82C85 87 80 90 75 90H32Z',
+  down: 'M92 56H74V10H92ZM68 56L52 88C49 94 38 93 38 82V62H16C9 62 5 56 7 50L14 18C15 13 20 10 25 10H68Z',
+};
+const icon = k => `<svg class="ic" viewBox="0 0 100 100" aria-hidden="true"><path d="${ICONS[k]}"/></svg>`;
+for (const k of ['up', 'back', 'next', 'down']) $(k).innerHTML = icon(k);
+$('play').innerHTML = icon('play');
+let rating = 'none';
 
 let playing = false;
 const levels = { music: 5, rain: 0, noise: 0, atc: 3, pa: 3 };
@@ -33,9 +49,12 @@ function show(s) {
   $('artist').textContent = s.artist || ' ';
   const btn = $('play');
   btn.disabled = !s.ready;
-  btn.textContent = playing ? '❚❚' : '▶';
+  btn.innerHTML = icon(playing ? 'pause' : 'play');
   btn.setAttribute('aria-label', playing ? 'Pause' : 'Play');
-  $('next').disabled = !s.ready;
+  for (const k of ['back', 'next']) $(k).disabled = !s.ready;
+  rating = s.rating || 'none';
+  for (const k of ['up', 'down']) { $(k).disabled = !s.ready || !s.title; $(k).setAttribute('aria-pressed', String(rating === k)); }
+  for (const f of ['playlists', 'tempos', 'rated']) if (Array.isArray(s[f])) chips(f, s[f]);
   for (const row of document.querySelectorAll('.level')) {
     const k = row.dataset.layer;
     if (typeof s[k] === 'number') levels[k] = s[k];
@@ -52,6 +71,30 @@ $('play').addEventListener('click', () => {
 });
 
 $('next').addEventListener('click', () => { Radio.next().then(show, () => {}); });
+$('back').addEventListener('click', () => { Radio.back().then(show, () => {}); });
+// a thumb again clears it; up or down, never both
+$('up').addEventListener('click', () => { Radio.rate(rating === 'up' ? 0 : 1).then(show, () => {}); });
+$('down').addEventListener('click', () => { Radio.rate(rating === 'down' ? 0 : -1).then(show, () => {}); });
+
+// Playlists, Tempo and Rated: a chip for each, pressed in with a ✓ while it's on; the last one on stays on
+function chips(f, list) {
+  const row = $(f);
+  let bs = row.querySelectorAll('.chip');
+  if (bs.length !== list.length) {
+    bs.forEach(b => b.remove());
+    for (const c of list) {
+      const b = document.createElement('button');
+      b.className = 'btn chip'; b.dataset.id = c.id;
+      b.addEventListener('click', () => { Radio.setFilter(f, c.id, b.getAttribute('aria-pressed') !== 'true').then(show, () => {}); });
+      row.appendChild(b);
+    }
+    bs = row.querySelectorAll('.chip');
+  }
+  list.forEach((c, i) => {
+    bs[i].textContent = (c.on ? '✓ ' : '') + c.name;
+    bs[i].setAttribute('aria-pressed', String(!!c.on));
+  });
+}
 for (const row of document.querySelectorAll('.level')) {
   const k = row.dataset.layer;
   for (const b of row.querySelectorAll('.step')) {

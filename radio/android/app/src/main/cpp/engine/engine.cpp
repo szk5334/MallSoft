@@ -72,6 +72,16 @@ void Engine::cueMusic(const std::string& id, const std::string& uri, float gain)
     std::lock_guard<std::mutex> lk(cueMu_);
     cues_.emplace_back(id, uri, gain);
 }
+void Engine::replaceNext(const std::string& id, const std::string& uri, float gain) {
+    // under the cue lock, which the worker holds while it hands a song to a voice
+    std::lock_guard<std::mutex> lk(cueMu_);
+    cues_.clear();
+    cues_.emplace_back(id, uri, gain);
+    for (auto& v : music_.v) {
+        int st = v->st.load();
+        if (st == Voice::Loading || st == Voice::Ready) v->drop = true;
+    }
+}
 void Engine::setScapes(const std::string& text) {
     std::lock_guard<std::mutex> lk(scapeMu_);
     scapes_ = parseScapes(text);
@@ -154,18 +164,20 @@ void Engine::runGroup(Group& g, float* bus, int n, int64_t t0) {
             if (g.cur == i) g.cur = -1;
         }
     }
+    // the next to play: loaded, still wanted, and taken from the worker (which may be freeing it) in one step
+    auto take = [&](int i) { int r = Voice::Ready; return g.v[i]->st.compare_exchange_strong(r, Voice::Playing); };
     int next = -1;
     for (int i = 0; i < (int) g.v.size(); i++)
-        if (i != g.cur && g.v[i]->st.load() == Voice::Ready) { next = i; break; }
-    bool skip = &g == &music_ && skip_.exchange(false);
+        if (i != g.cur && g.v[i]->st.load() == Voice::Ready && !g.v[i]->drop.load()) { next = i; break; }
+    // a skip waits for the next song to be ready
+    bool skip = &g == &music_ && next >= 0 && skip_.exchange(false);
     if (g.cur >= 0) {
         Voice& c = *g.v[g.cur];
         if (!c.fading && (c.pos >= c.stopAt || c.exhausted() || skip)) {
-            if (next >= 0) {
+            if (next >= 0 && take(next)) {
                 Voice& nv = *g.v[next];
                 nv.env.cross(true, nv.gain, t0, (int64_t) (g.cross * fs));
                 if (&g == &music_) nv.rate = musRate_;
-                nv.st = Voice::Playing;
                 c.env.cross(false, c.gain, t0, (int64_t) (g.cross * fs));
                 c.fading = true;
                 g.cur = next; g.last = next; g.started++;
@@ -175,15 +187,15 @@ void Engine::runGroup(Group& g, float* bus, int n, int64_t t0) {
             }
         }
     }
-    if (g.cur < 0 && next >= 0) {
+    if (g.cur < 0 && next >= 0 && take(next)) {
         Voice& nv = *g.v[next];
         nv.env.ramp(0, nv.gain, t0, (int64_t) (g.fadeIn * fs));
         if (&g == &music_) nv.rate = musRate_;
-        nv.st = Voice::Playing;
         g.cur = next; g.last = next; g.started++;
     }
     for (auto& v : g.v)
         if (v->st.load() == Voice::Playing) mixVoice(*v, bus, n, t0);
+    if (&g == &music_ && g.cur >= 0) songPos_.store(g.v[g.cur]->pos / (double) kRate, std::memory_order_relaxed);
 }
 
 Engine::Stats Engine::stats() const {
@@ -326,6 +338,7 @@ void Engine::recycle(Voice& v) {
     v.src.reset();
     v.ring.clear();
     v.eof = false;
+    v.drop = false;
     v.id.clear();
     v.pos = 0; v.frac = 0; v.decoded = 0;
     v.stopAt = INT64_MAX; v.decodeTo = INT64_MAX;
@@ -343,9 +356,19 @@ void Engine::queueLoad(Voice* v, std::string uri, double at, int event) {
 
 double Engine::work() {
     const double now = clock();
-    // voices that finished: free again; a free music voice asks for the next song
+    // songs no longer wanted next, once loaded: done with (the callback may have just started one, which then plays)
+    for (auto& v : music_.v) {
+        int r = Voice::Ready;
+        if (v->drop.load()) v->st.compare_exchange_strong(r, Voice::Done);
+    }
+    // voices that finished: free again; a free music voice asks for the next song, unless one is already waiting
     for (auto& v : music_.v)
-        if (v->st.load() == Voice::Done) { recycle(*v); sink_(kMusicNeeded, ""); }
+        if (v->st.load() == Voice::Done) {
+            recycle(*v);
+            bool waiting;
+            { std::lock_guard<std::mutex> lk(cueMu_); waiting = !cues_.empty(); }
+            if (!waiting) sink_(kMusicNeeded, "");
+        }
     for (auto& c : spent_) delete c.exchange(nullptr);
 
     // a song that started
@@ -359,12 +382,10 @@ double Engine::work() {
     // the songs the app sent, into free music voices
     for (auto& v : music_.v) {
         if (v->st.load() != Voice::Idle) continue;
-        std::tuple<std::string, std::string, float> c;
-        {
-            std::lock_guard<std::mutex> lk(cueMu_);
-            if (cues_.empty()) break;
-            c = cues_.front(); cues_.pop_front();
-        }
+        // taken and loading under the cue lock, so replaceNext sees it either waiting or in this voice
+        std::lock_guard<std::mutex> lk(cueMu_);
+        if (cues_.empty()) break;
+        auto c = cues_.front(); cues_.pop_front();
         v->id = std::get<0>(c);
         v->gain = (float) (kMusVol * std::get<2>(c));
         v->stopAt = INT64_MAX;

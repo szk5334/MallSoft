@@ -15,9 +15,17 @@
       <div id="title" class="title">&nbsp;</div>
       <div id="artist" class="artist">&nbsp;</div>
     </div>
-    <div class="row">
-      <button id="play" class="btn big" disabled aria-label="Play">▶</button>
-      <button id="next" class="btn big" disabled aria-label="Next">⏭</button>
+    <div class="row ctl">
+      <button id="up" class="btn thumb" disabled aria-pressed="false" aria-label="Thumbs up"></button>
+      <button id="back" class="btn" disabled aria-label="Back"></button>
+      <button id="play" class="btn play" disabled aria-label="Play"></button>
+      <button id="next" class="btn" disabled aria-label="Next"></button>
+      <button id="down" class="btn thumb" disabled aria-pressed="false" aria-label="Thumbs down"></button>
+    </div>
+    <div class="filters field">
+      <div class="chips" id="playlists"><span class="name">Playlists</span></div>
+      <div class="chips" id="tempos"><span class="name">Tempo</span></div>
+      <div class="chips" id="rated"><span class="name">Rated</span></div>
     </div>
     <div class="mix field">
       <div class="level" data-layer="music"><span class="name">Music</span><button class="btn step" data-d="-1" aria-label="Music down">−</button><span class="val"></span><button class="btn step" data-d="1" aria-label="Music up">+</button></div>

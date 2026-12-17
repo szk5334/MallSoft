@@ -359,6 +359,14 @@ def main():
     playing = rms(20, 39)
     check('playing is heard', playing > 0.01, f'rms {playing:.4f} ({20 * math.log10(playing):.1f} dBFS) from 20 to 39 s')
 
+    # the next song replaced (a filter or a thumb changed, ⏮, a song picked): the one waiting is dropped though already
+    # loaded, the new one comes next; replaced and skipped to, it starts as soon as it's loaded
+    log = [l.split() for l in run('replace', tmp).splitlines()]
+    order = [s for _, s in log]
+    at = {s: float(t) for t, s in log}
+    ok = order[:3] == ['a', 'c', 'd'] and 'b' not in order and 20 <= at['d'] <= 20.6
+    check('next song replaced', ok, ' '.join(f'{s} {t}' for t, s in log))
+
     # the render's cost alone (decoding is Android's, on its own threads), as a share of one core of this machine
     print('render cost, share of one core here:')
     for layers, scape in [('m', 'clean'), ('mn', 'clean'), ('mrn', 'clean'), ('mrn', 'mall'), ('mrn', 'vapor')]:

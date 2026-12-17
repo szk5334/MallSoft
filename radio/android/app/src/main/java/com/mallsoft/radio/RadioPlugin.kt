@@ -76,9 +76,17 @@ class RadioPlugin : Plugin() {
             put("noise", radio.level(Engine.NOISE).toDouble())
             put("atc", radio.level(Engine.ATC).toDouble())
             put("pa", radio.level(Engine.PA).toDouble())
+            put("rating", song?.let { radio.rating(it.id) } ?: "none")
+            put("playlists", chips(radio.playlists))
+            put("tempos", chips(radio.tempos))
+            put("rated", chips(radio.rated))
             put("scape", radio.scape)
             put("scapes", JSArray().apply { radio.scapes.forEach { put(JSObject().put("id", it.id).put("name", it.name)) } })
         }
+    }
+
+    private fun chips(f: Radio.Filter) = JSArray().apply {
+        f.choices.forEach { put(JSObject().put("id", it.id).put("name", it.name).put("on", f.on(it.id))) }
     }
 
     private fun withController(call: PluginCall, action: (MediaController) -> Unit) {
@@ -114,6 +122,32 @@ class RadioPlugin : Plugin() {
 
     @PluginMethod
     fun next(call: PluginCall) = withController(call) { it.seekToNextMediaItem() }
+
+    @PluginMethod
+    fun back(call: PluginCall) = withController(call) { it.seekToPrevious() }
+
+    /** The song playing's thumb: value 1 up, −1 down, 0 neither. */
+    @PluginMethod
+    fun rate(call: PluginCall) {
+        val v = call.getInt("value") ?: 0
+        main.post {
+            radio.current?.let { radio.rate(it.id, v) }
+            call.resolve(state())
+        }
+    }
+
+    /** A chip in Playlists, Tempo or Rated (filter "playlists", "tempos" or "rated") on or off; the last one on stays. */
+    @PluginMethod
+    fun setFilter(call: PluginCall) {
+        val id = call.getString("id")
+        val on = call.getBoolean("on")
+        main.post {
+            val f = when (call.getString("filter")) { "playlists" -> radio.playlists; "tempos" -> radio.tempos; "rated" -> radio.rated; else -> null }
+            if (f == null || id == null || on == null) { call.reject("Unknown filter, chip or state"); return@post }
+            f.set(id, on)
+            call.resolve(state())
+        }
+    }
 
     /** A layer's volume: layer "music", "rain", "noise", "atc" or "pa", level 0 to 10. */
     @PluginMethod

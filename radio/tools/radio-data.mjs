@@ -1,6 +1,7 @@
 // Writes the radio's data from the game's own (mallsort/src/data/music.js, scapes.js, atc.js and pa.js) into the app's
-// assets as radio-data.json: every song's id, title, playlist, gain, tempo and tempo group; the soundscapes, also as
-// the lines the engine reads (cpp/engine/scape.h); and ATC's and the PA's data as the lines cpp/engine/speech.h reads.
+// assets as radio-data.json: every song's id, title, playlist, gain, tempo and tempo group; the playlists; the
+// soundscapes, also as the lines the engine reads (cpp/engine/scape.h); and ATC's and the PA's data as the lines
+// cpp/engine/speech.h reads.
 // Run by `npm run sync` before every build.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -53,7 +54,8 @@ const speech = [
   `pa ${PA.PA_LIVE} ${PA.PA_LUFS}`,
 ].join('\n');
 const scapes = SCAPES.map(S => ({ id: S.id, name: S.name }));
+const playlists = PLAYLISTS.filter(p => songs.some(s => s.id.startsWith(p.id + '/'))).map(p => ({ id: p.id, name: p.name }));
 const out = join(here, '..', 'android', 'app', 'src', 'main', 'assets', 'radio-data.json');
 mkdirSync(dirname(out), { recursive: true });
-writeFileSync(out, JSON.stringify({ songs, scapes, scapeText: SCAPES.map(scapeLines).join('\n'), speechText: speech }));
+writeFileSync(out, JSON.stringify({ songs, playlists, scapes, scapeText: SCAPES.map(scapeLines).join('\n'), speechText: speech }));
 console.log(`radio-data.json: ${songs.length} songs`);

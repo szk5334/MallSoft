@@ -196,6 +196,42 @@ int main(int argc, char** argv) {
             writeF32(argv[5], out);
             std::printf("cpu %.6f\n", secs / (out.size() / 2 / 48000.0));
         }
+    } else if (cmd == "replace") {
+        // replace dir: songs a and b cued; at 3 s c replaces b (b already loaded); at 20 s d replaces the next and is
+        // skipped to at once; prints when each started
+        std::string dir = argv[2];
+        int64_t frame = 0;
+        std::vector<std::string> more = {"e", "f"};
+        size_t nextSong = 0;
+        Engine* E = nullptr;
+        std::mutex logMu;
+        std::vector<std::pair<double, std::string>> log;
+        auto sink = [&](int ev, const std::string& id) {
+            std::lock_guard<std::mutex> lk(logMu);
+            if (ev == kMusicStarted) log.push_back({frame / 48000.0, id});
+            if (ev == kMusicNeeded && nextSong < more.size()) { const std::string& s = more[nextSong++]; E->cueMusic(s, dir + "/" + s + ".f32", 1); }
+        };
+        Engine engine([](const std::string& uri) { return std::unique_ptr<PcmSource>(new FileSource(uri)); }, sink, 5);
+        E = &engine;
+        engine.setClock([&] { return frame / 48000.0; });
+        std::thread loader([&] { while (engine.load()) {} });
+        engine.cueMusic("a", dir + "/a.f32", 1); engine.cueMusic("b", dir + "/b.f32", 1);
+        engine.setLevel(kMusic, 5);
+        engine.play();
+        const int N = 960;
+        std::vector<float> out(2 * N);
+        bool did3 = false, did20 = false;
+        for (int64_t b = 0; frame < 40 * 48000; b++) {
+            if (b % 10 == 0) { engine.work(); while (engine.loading()) std::this_thread::sleep_for(std::chrono::milliseconds(1)); engine.work(); }
+            double t = frame / 48000.0;
+            if (!did3 && t >= 3) { did3 = true; engine.replaceNext("c", dir + "/c.f32", 1); }
+            if (!did20 && t >= 20) { did20 = true; engine.replaceNext("d", dir + "/d.f32", 1); engine.skip(); }
+            engine.render(out.data(), N);
+            frame += N;
+        }
+        engine.stop();
+        loader.join();
+        for (auto& [t, s] : log) std::printf("%.2f %s\n", t, s.c_str());
     } else if (cmd == "place") {
         // place scapes.txt id in.f32 out.f32: stereo rain placed in a soundscape (its walls, its room, its level)
         std::ifstream f(argv[2]);
@@ -296,7 +332,7 @@ int main(int argc, char** argv) {
             writeF32(argv[7], f64to32(K.x)); writeF32(argv[8], f64to32(K.tail));
         }
     } else {
-        std::fprintf(stderr, "usage: engine_test biquad|noise|rng|pan|env|mix|cpu|room|scape|place|slowed|rain|speak|atctx|atckeyed|paline|pa|down ...\n");
+        std::fprintf(stderr, "usage: engine_test biquad|noise|rng|pan|env|mix|cpu|room|scape|replace|place|slowed|rain|speak|atctx|atckeyed|paline|pa|down ...\n");
         return 2;
     }
     return 0;

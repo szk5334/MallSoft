@@ -6,12 +6,13 @@ engine on Android's audio thread.
 
 - `www/`: the screens (Windows 95 chrome in Catppuccin Mocha). `radio.js` drives the native `Radio` plugin.
 - `android/app/src/main/java/com/mallsoft/radio/`:
-  - `Radio.kt`: the radio itself: the engine, the shuffle (the game's), the volumes. Everything else works through it.
+  - `Radio.kt`: the radio itself: the engine, the shuffle (the game's: tempo-matched, with its Playlists, Tempo and
+    Rated filters and the thumbs), back and next, the volumes. Everything else works through it.
   - `Engine.kt`: the native engine's Kotlin side.
   - `RadioService.kt` and `RadioPlayer.kt`: the playback service and the radio as Media3 sees it, for the lock-screen,
     notification and Bluetooth controls; audio focus and headphones coming out.
-  - `RadioPlugin.kt`: the screens' remote control (play, pause, next, the volumes, state events, the installed
-    version, opening links, the soundscape).
+  - `RadioPlugin.kt`: the screens' remote control (play, pause, next, back, the thumbs, the filters' chips, the
+    volumes, state events, the installed version, opening links, the soundscape).
   - `Stats.kt`: the Stats panel's numbers (five taps on the version line): the engine's render cost by part, the
     app's CPU and the battery's drain, as a report to copy.
   - `MainActivity.kt`: the WebView host.
