@@ -1,0 +1,95 @@
+# Builds MallCore Radio's APK, signs it and publishes it as a GitHub release.
+#   main:          release radio-v0.1.<build>, the one the radio's update check offers.
+#   other branches: prerelease radio-test-<build>, for trying a branch on the phone; it replaces the last one.
+# Signing needs two repository secrets (Settings → Secrets and variables → Actions):
+#   RADIO_KEYSTORE      the release keystore, base64
+#   RADIO_KEY_PASSWORD  its password (the store's and the key's)
+name: MallCore Radio
+
+on:
+  push:
+    paths: ['radio/**', 'mallsort/music/doppler/03.webm', '.github/workflows/radio.yml']
+  workflow_dispatch:
+  workflow_call:   # from the Inbox workflow, after it unpacks radio files onto main
+
+permissions:
+  contents: write
+
+concurrency:
+  group: radio-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.workflow == 'Inbox' && 'main' || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Version
+        id: v
+        run: |
+          build=${{ github.run_number }}
+          if [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            version=0.1.$build; tag=radio-v$version; pre=false
+          else
+            version=0.1.$build-test; tag=radio-test-$build; pre=true
+          fi
+          printf 'build=%s\nversion=%s\ntag=%s\npre=%s\n' "$build" "$version" "$tag" "$pre" | tee -a "$GITHUB_OUTPUT"
+      - name: Web screens into the app
+        working-directory: radio
+        run: |
+          npm ci
+          npx cap sync android
+      - name: Release key
+        env:
+          RADIO_KEYSTORE: ${{ secrets.RADIO_KEYSTORE }}
+        run: |
+          if [ -z "$RADIO_KEYSTORE" ]; then
+            echo "::error::The RADIO_KEYSTORE secret is missing, so the APK can't be signed."
+            exit 1
+          fi
+          echo "$RADIO_KEYSTORE" | base64 -d > "$RUNNER_TEMP/radio.p12"
+      - name: Build the APK
+        working-directory: radio/android
+        env:
+          RADIO_KEYSTORE: ${{ runner.temp }}/radio.p12
+          RADIO_KEY_ALIAS: mallcore-radio
+          RADIO_KEYSTORE_PASSWORD: ${{ secrets.RADIO_KEY_PASSWORD }}
+          RADIO_KEY_PASSWORD: ${{ secrets.RADIO_KEY_PASSWORD }}
+        run: |
+          ./gradlew --no-daemon assembleRelease \
+            -PradioBuild=${{ steps.v.outputs.build }} -PradioVersion=${{ steps.v.outputs.version }}
+          mkdir -p ../../out
+          cp app/build/outputs/apk/release/app-release.apk ../../out/MallCore-Radio-${{ steps.v.outputs.version }}.apk
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify ../../out/*.apk
+          rm -f "$RUNNER_TEMP/radio.p12"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MallCore-Radio-${{ steps.v.outputs.version }}
+          path: out/*.apk
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=${{ steps.v.outputs.tag }}
+          title="MallCore Radio ${{ steps.v.outputs.version }}"
+          sha=$(git rev-parse HEAD)
+          notes="Build ${{ steps.v.outputs.build }} from ${GITHUB_REF_NAME} at ${sha::7}."
+          if [ "${{ steps.v.outputs.pre }}" = true ]; then
+            for old in $(gh release list --limit 100 --json tagName --jq '.[].tagName | select(startswith("radio-test-"))'); do
+              gh release delete "$old" --yes --cleanup-tag
+            done
+            gh release create "$tag" out/*.apk --target "$sha" --prerelease --title "$title" --notes "$notes"
+          else
+            gh release create "$tag" out/*.apk --target "$sha" --latest --title "$title" --notes "$notes"
+          fi
