@@ -9,7 +9,12 @@
 // - Four objects moving around the listener: two solid ones that cast a shadow (Maekawa, highs lost first) and reflect,
 //   and two porous ones, like a canopy, that only shade a little.
 // - The nearest three patches orbit, in opposite directions.
-// - Gusts: the rate swells by about a quarter every 10 to 30 s, more on the side the wind comes from.
+// - Swells: the rate rises by about a quarter every 10 to 30 s, more on one side.
+// - The wind comes and goes on its own time. A gust builds over 10 to 40 s, holds a while, and dies away a third to
+//   two thirds slower than it came (rise and lapse times are lognormal, lapses the longer); calm spells between run
+//   from half a minute to a few minutes, shorter when the weather turns windy. What is heard is not leaves but the
+//   wind itself, a dark broadband rush that brightens as it grows, and the rain it drives: heavier and harder on the
+//   wind's side, coming in sheets, thinner in the lee.
 // - Eave drips: now and then a plink, or two or three in a row.
 // Every source is heard through a two-band gain (below and above 1 kHz) set every 64 frames from where it is and what
 // stands between it and the ear, and panned at equal power.
@@ -84,6 +89,20 @@ private:
     Src src_[kSrc];
     Obj obj_[kObjs];
     Wave gust_, gdir_;
+    // the wind's gusts: lull, rise, hold, lapse; seconds left in the phase and its length; the gust's peak and side
+    struct Gust { int phase = 0; double left = 0, len = 1, rise = 0, peak = 0, dir = 0; } wg_;
+    Wave spell_, breath_, sheet_;                   // windy and calm spells, a gust's breathing, the rain's sheets
+    double wind = 0, wdir = 0;                      // this control step's wind strength (0 to 1) and side
+    // the rush: its level (from → to over a control step), its side, its brightness, and its noises' state
+    float rush_[2] = {0, 0}, rushL_ = 0.7f, rushR_ = 0.7f, rushA_ = 0;
+    uint32_t wn_[2] = {0x9E3779B9u, 0x7F4A7C15u};
+    float rlp_[2][2] = {{0, 0}, {0, 0}};
+    void windStep(double dt);
+    // more toward the wind (up at a full gust), less in its lee (down)
+    double drive(double az, double up, double down) const {
+        const double c = std::cos(az - wdir);
+        return 1 + wind * (c > 0 ? up * c : down * c);
+    }
     double gdir0_ = 0;
     double t_ = 0;                                  // seconds heard
     double rt_ = 8, gust = 0, gd = 0;               // this control step's rain rate and gust
