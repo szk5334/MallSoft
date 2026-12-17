@@ -207,6 +207,7 @@ class RadioPlugin : Plugin() {
             if (lp.width != pw || lp.height != ph) { lp.width = pw; lp.height = ph; v.layoutParams = lp }
             v.translationX = web.x + x * scale
             v.translationY = web.y + y * scale
+            v.placeBars()
             v.refresh()
             call.resolve()
         }

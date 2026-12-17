@@ -20,8 +20,8 @@ import kotlin.math.roundToInt
  * The player's display: the time, the spectrum, the scrolling title and the lit tags, drawn on a surface of its own
  * that lies over the page's display box. Android composites it alone, so a new frame of the spectrum costs a small
  * drawing on this view's thread and nothing from the page. It draws only while the surface exists (the app in front,
- * the screen on), redraws only what changed (in software: a spectrum frame repaints only the bars' box), and stops
- * once the radio is paused and the bars have fallen.
+ * the screen on), redraws only what changed (in software; the bars have a small surface of their own, so a spectrum
+ * frame repaints only them), and stops once the radio is paused and the bars have fallen.
  *
  * Sizes are the page's CSS pixels times [scale], so it lines up with the page's layout.
  */
@@ -55,10 +55,45 @@ class DisplayView(context: Context, private val radio: Radio) : SurfaceView(cont
     private data class Tags(val scape: String = "", val rain: Boolean = false, val liked: Boolean = false,
                             val list: String = "", val playing: Boolean = false, val hasSong: Boolean = false)
 
+    // the bars: a small surface of their own over the bars' box, so a spectrum frame repaints only them
+    @Volatile private var barsUp = false
+    private var barsDirty = true
+    private val barsSurface = SurfaceView(context).apply {
+        setZOrderOnTop(true)
+        holder.setFormat(PixelFormat.OPAQUE)
+        holder.addCallback(object : SurfaceHolder.Callback {
+            override fun surfaceCreated(holder: SurfaceHolder) { barsUp = true; h.post { barsDirty = true; start() } }
+            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) { h.post { barsDirty = true; start() } }
+            override fun surfaceDestroyed(holder: SurfaceHolder) { synchronized(lock) { barsUp = false } }
+        })
+    }
+    @Volatile private var placedBox = Rect()
+
     init {
         holder.addCallback(this)
         holder.setFormat(PixelFormat.OPAQUE)
         setZOrderMediaOverlay(true)
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        (parent as? android.view.ViewGroup)?.addView(barsSurface, android.view.ViewGroup.LayoutParams(1, 1))
+    }
+
+    override fun onDetachedFromWindow() {
+        (barsSurface.parent as? android.view.ViewGroup)?.removeView(barsSurface)
+        super.onDetachedFromWindow()
+    }
+
+    /** Lays the bars' surface over their box, wherever this view is now. Main thread. */
+    fun placeBars() {
+        val b = placedBox
+        if (b.isEmpty) { barsSurface.visibility = android.view.View.GONE; return }
+        barsSurface.visibility = android.view.View.VISIBLE
+        val lp = barsSurface.layoutParams
+        if (lp.width != b.width() || lp.height != b.height()) { lp.width = b.width(); lp.height = b.height(); barsSurface.layoutParams = lp }
+        barsSurface.translationX = translationX + b.left
+        barsSurface.translationY = translationY + b.top
     }
 
     /** The radio changed (a song, a tag, play or pause): read it again and draw. Any thread. */
@@ -138,18 +173,26 @@ class DisplayView(context: Context, private val radio: Radio) : SurfaceView(cont
             val c = if (cap[b] > 0.02f) min(SEGS - 1, (cap[b] * SEGS).roundToInt()) else -1
             if (shown[b] != lit || shown[BARS + b] != c) { shown[b] = lit; shown[BARS + b] = c; barsSame = false }
         }
-        if (barsSame && !dirty) return
-        // drawn in software: a change to the text repaints the whole surface, a spectrum frame only the bars' box
-        // (the rest of the last frame is kept)
-        val full = dirty || barsBox.isEmpty
+        if (barsSame && !dirty && !barsDirty) return
         synchronized(lock) {
-            if (!surfaceUp) return
-            val box = if (full) null else Rect(barsBox)
-            val c: Canvas = try { holder.lockCanvas(box) } catch (e: Exception) { null } ?: return
-            try {
-                // the surface may hand back more than the box (a buffer it couldn't keep): then all of it is drawn
-                if (box == null || box != barsBox) { dirty = false; render(c) } else { c.clipRect(barsBox); c.drawColor(LCD); bars(c) }
-            } finally { holder.unlockCanvasAndPost(c) }
+            if (dirty && surfaceUp) {
+                val c: Canvas? = try { holder.lockCanvas() } catch (e: Exception) { null }
+                if (c != null) {
+                    dirty = false
+                    try { render(c) } finally { holder.unlockCanvasAndPost(c) }
+                }
+            }
+            if ((!barsSame || barsDirty) && barsUp && !barsBox.isEmpty) {
+                val c: Canvas? = try { barsSurface.holder.lockCanvas() } catch (e: Exception) { null }
+                if (c != null) {
+                    barsDirty = false
+                    try {
+                        c.drawColor(LCD)
+                        c.translate(-barsBox.left.toFloat(), -barsBox.top.toFloat())
+                        bars(c)
+                    } finally { barsSurface.holder.unlockCanvasAndPost(c) }
+                }
+            }
         }
     }
 
@@ -172,10 +215,13 @@ class DisplayView(context: Context, private val radio: Radio) : SurfaceView(cont
         val timeEnd = pad + gw + paint.measureText(timeText)
         // the bars, right of the time: up to 200 px wide
         val sw = min(200 * s, w - pad - (timeEnd + 12 * s))
-        if (sw > 40 * s) {
-            barsBox.set((w - pad - sw).toInt(), pad.toInt(), (w - pad).toInt() + 1, (pad + 56 * s).toInt() + 1)
-            bars(c)
-        } else barsBox.setEmpty()
+        if (sw > 40 * s) barsBox.set((w - pad - sw).toInt(), pad.toInt(), (w - pad).toInt() + 1, (pad + 56 * s).toInt() + 1)
+        else barsBox.setEmpty()
+        if (barsBox != placedBox) {
+            placedBox = Rect(barsBox)
+            barsDirty = true
+            post { placeBars() }
+        }
         // the title: still when it fits, else stepping left a character at a time, round and round
         paint.textSize = 32 * s
         paint.color = MAUVE
