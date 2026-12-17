@@ -21,7 +21,8 @@ engine on Android's audio thread.
     soundscape;
     `rain.h` makes the rain live (patches of drop impacts around the listener, a far-field hiss, moving objects
     shading and reflecting it, its weight drifting with the mood; docs/mallcore-rain-thunder-design.md); `scape.h` plays the game's soundscapes live (the
-    stages, the tape and the feedback-delay-network room, which rings out under the next one when they change);
+    stages, the tape and the feedback-delay-network room, which rings out under the next one when they change) and
+    places the rain in each (what the walls let through, the room's echo, Vapor's slower fall);
     `speech.h` is the game's ATC and PA (`view/atc.js`, `view/pa.js`): each transmission's radio chain and each
     announcement's phone line, chime and ceiling speakers, rendered whole on the loader thread from the clips, and
     when each comes, as the game times them; `dsp.h` holds the models of the Web Audio nodes and the game's noise and rng.
@@ -30,8 +31,8 @@ engine on Android's audio thread.
 - `engine-tests/run.py`: the engine against what it models (scipy's Butterworth, the game's JS in node, the Web
   Audio spec), each soundscape's room against the game's `roomIR` and each whole chain against a model of the game's
   graph, ATC and the PA against the game's own code (`game.mjs`: the pure parts in node, the Web Audio parts in
-  Chromium through Playwright) on the same draws, and their schedule; the rain's level and spectrum, a mix of real
-  files, and the render's CPU cost. About 30 s.
+  Chromium through Playwright) on the same draws, and their schedule; the rain's level and spectrum and its placement
+  in each soundscape, a mix of real files, and the render's CPU cost. About 30 s.
 - Data: `tools/radio-data.mjs` writes `radio-data.json` (the songs, the soundscapes, ATC's exchanges and the PA's
   messages) from the game's `data/music.js`, `scapes.js`, `atc.js` and `pa.js`. The songs stream from the game's site
   until the library downloads them; the ATC and PA clips (`mallsort/music/atc/`, `pa/`, about 4.5 MB) ship in the

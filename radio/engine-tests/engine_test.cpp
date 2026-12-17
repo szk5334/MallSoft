@@ -196,6 +196,35 @@ int main(int argc, char** argv) {
             writeF32(argv[5], out);
             std::printf("cpu %.6f\n", secs / (out.size() / 2 / 48000.0));
         }
+    } else if (cmd == "place") {
+        // place scapes.txt id in.f32 out.f32: stereo rain placed in a soundscape (its walls, its room, its level)
+        std::ifstream f(argv[2]);
+        auto all = parseScapes(std::string((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>()));
+        const ScapeSpec* S = nullptr;
+        for (auto& x : all) if (x.id == argv[3]) S = &x;
+        if (!S) { std::fprintf(stderr, "no soundscape %s\n", argv[3]); return 2; }
+        RainPlace P(S->id, S->hasRoom ? &S->room : nullptr);
+        auto x = readF32(argv[4]);
+        auto c0 = std::chrono::steady_clock::now();
+        for (size_t i = 0; i + 2 * 960 <= x.size(); i += 2 * 960) P.run(x.data() + i, x.data() + i, 960);
+        double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - c0).count();
+        writeF32(argv[5], x);
+        std::printf("%.17g %.6f\n", P.rate(), secs / (x.size() / 2 / 48000.0));
+    } else if (cmd == "slowed") {
+        // slowed rate in.f32 out.f32: a stereo stream read slowed, in uneven reads
+        double rate = std::atof(argv[2]);
+        auto x = readF32(argv[3]);
+        size_t pos = 0;
+        Slowed s;
+        s.reserve(1024);
+        std::vector<float> out, buf(2 * 1024);
+        const int sizes[] = {192, 960, 7, 1024, 333};
+        for (int k = 0; out.size() / 2 < (size_t) ((x.size() / 2 - 2048) / rate); k++) {
+            int n = sizes[k % 5];
+            s.read([&](float* b, int m) { for (int i = 0; i < 2 * m && pos < x.size(); i++) b[i] += x[pos++]; }, buf.data(), n, rate);
+            out.insert(out.end(), buf.begin(), buf.begin() + 2 * n);
+        }
+        writeF32(argv[4], out);
     } else if (cmd == "speak") {
         // speak dir speech.txt secs: ATC and the PA alone at 5 (clips dir/atc/<nnn>.webm and dir/pa/<nnn>.webm, raw
         // PCM), the engine's clock on rendered frames; prints when each started and the render's cost
@@ -267,7 +296,7 @@ int main(int argc, char** argv) {
             writeF32(argv[7], f64to32(K.x)); writeF32(argv[8], f64to32(K.tail));
         }
     } else {
-        std::fprintf(stderr, "usage: engine_test biquad|noise|rng|pan|env|mix|cpu|room|scape ...\n");
+        std::fprintf(stderr, "usage: engine_test biquad|noise|rng|pan|env|mix|cpu|room|scape|place|slowed|rain|speak|atctx|atckeyed|paline|pa|down ...\n");
         return 2;
     }
     return 0;

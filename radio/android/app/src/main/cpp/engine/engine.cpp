@@ -47,6 +47,7 @@ Engine::Engine(SourceMaker maker, EventSink sink, uint32_t seed)
     nzLp_[0].lowpass(kMusTop); nzLp_[1].lowpass(kMusTop);
     scratch_.resize(2 * kChunk);
     for (auto* b : {&mus_, &amb_, &nz_, &atc_, &pa_}) b->resize(2 * 8192);
+    rainSlow_.reserve(8192);
 }
 
 Engine::~Engine() {
@@ -217,7 +218,10 @@ void Engine::renderMix(float* out, int n, int64_t c0) {
     int64_t c = c0;
     auto lap = [&](int part) { int64_t t = nowNs(); costNs_[part].fetch_add(t - c, std::memory_order_relaxed); c = t; };
     std::memset(out, 0, sizeof(float) * 2 * n);
-    if ((int) mus_.size() < 2 * n) for (auto* b : {&mus_, &amb_, &nz_, &atc_, &pa_}) b->resize(2 * n);
+    if ((int) mus_.size() < 2 * n) {
+        for (auto* b : {&mus_, &amb_, &nz_, &atc_, &pa_}) b->resize(2 * n);
+        rainSlow_.reserve(n);
+    }
 
     const bool play = playing_.load();
     if (play && !wasPlaying_) master_.hold(1);
@@ -252,22 +256,30 @@ void Engine::renderMix(float* out, int n, int64_t c0) {
     std::memset(pa_.data(), 0, sizeof(float) * 2 * n);
 
     adoptScape();
+    // the soundscapes still ringing out: how much of each this time
+    int ring[2];
+    for (int k = 0; k < 2; k++) ring[k] = ringing_[k] ? (int) std::min<int64_t>(n, ringLeft_[k]) : 0;
     if (wasOn_[kMusic]) {
         runGroup(music_, mus_.data(), n, t0);
         lap(kPartMusic);
         // through the soundscape, and the ones still ringing out
-        for (int k = 0; k < 2; k++) {
-            if (!ringing_[k]) continue;
-            int m = (int) std::min<int64_t>(n, ringLeft_[k]);
-            for (int i = 0; i < m; i++) { float l = 0, r = 0; ringing_[k]->run(l, r); mus_[2 * i] += l; mus_[2 * i + 1] += r; }
-            ringLeft_[k] -= m;
-        }
+        for (int k = 0; k < 2; k++)
+            for (int i = 0; i < ring[k]; i++) { float l = 0, r = 0; ringing_[k]->run(l, r); mus_[2 * i] += l; mus_[2 * i + 1] += r; }
         if (scape_)
             for (int i = 0; i < n; i++) scape_->run(mus_[2 * i], mus_[2 * i + 1]);
     } else skip_ = false;
-    for (int k = 0; k < 2; k++) if (ringing_[k] && ringLeft_[k] <= 0) retire(ringing_[k]);
     lap(kPartScape);
-    if (wasOn_[kRain]) rain_->render(amb_.data(), n);
+    if (wasOn_[kRain]) {
+        // the rain, placed in the soundscape: through its walls, into its room, at its speed
+        rainSlow_.read([&](float* b, int m) { rain_->render(b, m); }, amb_.data(), n, scape_ ? scape_->rain().rate() : 1);
+        if (scape_) scape_->rain().run(amb_.data(), amb_.data(), n);
+        for (int k = 0; k < 2; k++) if (ring[k]) ringing_[k]->rain().ringOut(amb_.data(), ring[k]);
+    }
+    for (int k = 0; k < 2; k++) {
+        if (!ringing_[k]) continue;
+        ringLeft_[k] -= ring[k];
+        if (ringLeft_[k] <= 0) retire(ringing_[k]);
+    }
     lap(kPartRain);
     speakRender(atcS_, kAtc, atc_.data(), n, t0);
     speakRender(paS_, kPa, pa_.data(), n, t0);
