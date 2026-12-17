@@ -39,9 +39,6 @@ body{display:flex;justify-content:center;
 .marquee{font-size:32px;line-height:34px;height:34px;color:var(--hl);overflow:hidden;white-space:nowrap}
 .marquee span{display:inline-block}
 .marquee span{white-space:pre}
-.marquee.scroll span{animation:marquee var(--secs,12s) linear infinite}
-.paused .marquee.scroll span{animation-play-state:paused}
-@keyframes marquee{to{transform:translateX(-50%)}}
 .tags{display:flex;gap:16px;font-size:24px;line-height:1;color:var(--dim)}
 .tags .on{color:var(--accent)}
 #tag-rain.on{color:#89b4fa}
@@ -53,7 +50,6 @@ body{display:flex;justify-content:center;
   background:var(--face);box-shadow:var(--up),inset 0 -6px 0 -3px var(--hl)}
 .scrub:active::-webkit-slider-thumb{box-shadow:var(--down),inset 0 -6px 0 -3px var(--hl)}
 .scrub:disabled::-webkit-slider-thumb{visibility:hidden}
-@media (prefers-reduced-motion:reduce){.marquee.scroll span{animation:none}}
 
 /* transport and the window toggles */
 .ctl .btn{flex:1;min-height:76px;padding:0;display:grid;place-items:center}
