@@ -70,13 +70,13 @@ void Engine::setDuck(float gain) { duck_ = gain; }
 
 void Engine::cueMusic(const std::string& id, const std::string& uri, float gain) {
     std::lock_guard<std::mutex> lk(cueMu_);
-    cues_.emplace_back(id, uri, gain);
+    cues_.emplace_back(id, uri, gain, 0.0);
 }
-void Engine::replaceNext(const std::string& id, const std::string& uri, float gain) {
+void Engine::replaceNext(const std::string& id, const std::string& uri, float gain, double at) {
     // under the cue lock, which the worker holds while it hands a song to a voice
     std::lock_guard<std::mutex> lk(cueMu_);
     cues_.clear();
-    cues_.emplace_back(id, uri, gain);
+    cues_.emplace_back(id, uri, gain, at);
     for (auto& v : music_.v) {
         int st = v->st.load();
         if (st == Voice::Loading || st == Voice::Ready) v->drop = true;
@@ -195,7 +195,10 @@ void Engine::runGroup(Group& g, float* bus, int n, int64_t t0) {
     }
     for (auto& v : g.v)
         if (v->st.load() == Voice::Playing) mixVoice(*v, bus, n, t0);
-    if (&g == &music_ && g.cur >= 0) songPos_.store(g.v[g.cur]->pos / (double) kRate, std::memory_order_relaxed);
+    if (&g == &music_ && g.cur >= 0) {
+        songPos_.store(g.v[g.cur]->pos / (double) kRate, std::memory_order_relaxed);
+        songDur_.store(g.v[g.cur]->dur, std::memory_order_relaxed);
+    }
 }
 
 Engine::Stats Engine::stats() const {
@@ -342,6 +345,7 @@ void Engine::renderMix(float* out, int n, int64_t c0) {
         out[2 * i] = std::fmax(-1.f, std::fmin(1.f, l * m));
         out[2 * i + 1] = std::fmax(-1.f, std::fmin(1.f, r * m));
     }
+    spectrum_.write(out, n);
     lap(kPartMix);
     now_ += n;
 }
@@ -402,7 +406,7 @@ double Engine::work() {
         v->id = std::get<0>(c);
         v->gain = (float) (kMusVol * std::get<2>(c));
         v->stopAt = INT64_MAX;
-        queueLoad(v.get(), std::get<1>(c), 0, kMusicFailed);
+        queueLoad(v.get(), std::get<1>(c), std::get<3>(c), kMusicFailed);
     }
 
     // every voice that may play, topped up
@@ -466,6 +470,8 @@ bool Engine::load() {
         if (j.event) sink_(j.event, id);
         return true;
     }
+    // a song started partway counts its place from the song's top
+    if (j.at > 0) v.pos = (int64_t) (j.at * kRate);
     // filled before it may play
     std::vector<float> buf(2 * kChunk);
     while (v.ring.writable() >= kChunk && v.decoded < v.decodeTo) {
@@ -483,6 +489,7 @@ bool Engine::load() {
     }
     // a song hands over to the next ½ s before its end
     if (v.stopAt == INT64_MAX && src->duration() > 2 * kSongX) v.stopAt = (int64_t) ((src->duration() - kSongX) * kRate);
+    v.dur = src->duration();
     v.src = std::move(src);
     v.st = Voice::Ready;
     return true;

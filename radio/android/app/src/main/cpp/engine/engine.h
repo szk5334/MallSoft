@@ -29,6 +29,7 @@
 #include "scape.h"
 #include "speech.h"
 #include "source.h"
+#include "spectrum.h"
 
 namespace mc {
 
@@ -56,6 +57,7 @@ struct Voice {
     int64_t stopAt = INT64_MAX;    // source frames from its start: where it hands over to the next song
     int64_t decodeTo = INT64_MAX;  // source frames worth decoding
     double rate = 1;               // source frames per frame (the soundscape's speed)
+    double dur = 0;                // seconds, 0 if unknown
     // the worker's count of frames decoded
     int64_t decoded = 0;
     // the audio callback's
@@ -78,12 +80,16 @@ public:
     void setLevel(Layer layer, float level);   // 0 to 10, 5 the middle
     float level(Layer layer) const { return level_[layer].load(); }
     void cueMusic(const std::string& id, const std::string& uri, float gain);
-    // this song next, in place of any sent and not yet started
-    void replaceNext(const std::string& id, const std::string& uri, float gain);
+    // this song next, in place of any sent and not yet started, from at seconds into it
+    void replaceNext(const std::string& id, const std::string& uri, float gain, double at = 0);
     // hand over to the next song (with the crossfade) as soon as it's ready
     void skip();
     // how far into the song playing the music is, in seconds of the song
     double songPos() const { return songPos_.load(std::memory_order_relaxed); }
+    // how long the song playing is, in seconds of the song (0 if unknown)
+    double songDur() const { return songDur_.load(std::memory_order_relaxed); }
+    // the mix as it goes out, for the player's spectrum (on only while the screen shows it)
+    Spectrum& spectrum() { return spectrum_; }
     void setDuck(float gain);                  // another app speaking over it: the whole radio at this gain
     // the soundscapes the music can play through (tools/radio-data.mjs's text), then the one it plays through now:
     // the change is heard at once, the old one's room ringing out under the new; false if there's no such one
@@ -161,7 +167,8 @@ private:
         std::atomic<int> started{0};        // counts the voices it started, for the worker's events
         std::atomic<int> last{-1};          // the one it started last
     } music_;
-    std::atomic<double> songPos_{0};
+    std::atomic<double> songPos_{0}, songDur_{0};
+    Spectrum spectrum_;
 
     // Rain: made by the worker the first time it's wanted
     std::unique_ptr<Rain> rain_;
@@ -204,7 +211,7 @@ private:
     // the worker's
     int musicStartedSeen_ = 0;
     std::mutex cueMu_;
-    std::deque<std::tuple<std::string, std::string, float>> cues_;
+    std::deque<std::tuple<std::string, std::string, float, double>> cues_;   // id, uri, gain, start (s)
     std::vector<float> scratch_;
     double phase_[2];
 

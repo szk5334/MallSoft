@@ -12,6 +12,8 @@ const Radio = {
   setFilter: (filter, id, on) => cap.nativePromise('Radio', 'setFilter', { filter, id, on }),
   setLevel: (layer, level) => cap.nativePromise('Radio', 'setLevel', { layer, level }),
   setScape: id => cap.nativePromise('Radio', 'setScape', { id }),
+  getDisplay: bars => cap.nativePromise('Radio', 'getDisplay', { bars }),
+  seek: sec => cap.nativePromise('Radio', 'seek', { sec }),
   appInfo: () => cap.nativePromise('Radio', 'appInfo', {}),
   getStats: () => cap.nativePromise('Radio', 'getStats', {}),
   resetStats: () => cap.nativePromise('Radio', 'resetStats', {}),
@@ -38,15 +40,13 @@ let playing = false;
 const levels = { music: 5, rain: 0, noise: 0, fan: 0, hvac: 0, atc: 3, pa: 3 };
 // the soundscapes, in the game's order, and the one the music plays through
 let scapes = [], scape = '';
-// Rain, Noise and the fans step by halves below 3, where they live; above it, and Music throughout, by ones (as in the game)
-const FINE = 3;
-const stepUp = (layer, v) => Math.min(10, v + (layer !== 'music' && v < FINE ? 0.5 : 1));
-const stepDown = (layer, v) => Math.max(0, v - (layer !== 'music' && v <= FINE ? 0.5 : 1));
+let song = { title: '', artist: '' };
 
 function show(s) {
   playing = !!s.playing;
-  $('title').textContent = s.title || ' ';
-  $('artist').textContent = s.artist || ' ';
+  document.body.classList.toggle('paused', !playing);
+  $('glyph').textContent = playing ? '▶' : s.title ? '❚❚' : '■';
+  if (s.title !== song.title || s.artist !== song.artist) { song = { title: s.title || '', artist: s.artist || '' }; marquee(); }
   const btn = $('play');
   btn.disabled = !s.ready;
   btn.innerHTML = icon(playing ? 'pause' : 'play');
@@ -54,16 +54,31 @@ function show(s) {
   for (const k of ['back', 'next']) $(k).disabled = !s.ready;
   rating = s.rating || 'none';
   for (const k of ['up', 'down']) { $(k).disabled = !s.ready || !s.title; $(k).setAttribute('aria-pressed', String(rating === k)); }
+  $('tag-liked').classList.toggle('on', rating === 'up');
   for (const f of ['playlists', 'tempos', 'rated']) if (Array.isArray(s[f])) chips(f, s[f]);
-  for (const row of document.querySelectorAll('.level')) {
-    const k = row.dataset.layer;
-    if (typeof s[k] === 'number') levels[k] = s[k];
-    row.querySelector('.val').textContent = String(levels[k]);
-  }
+  for (const k of Object.keys(levels)) if (typeof s[k] === 'number' && !held.has(k)) { levels[k] = s[k]; fader(k); }
+  $('tag-rain').classList.toggle('on', levels.rain > 0);
   if (Array.isArray(s.scapes) && s.scapes.length) scapes = s.scapes;
   if (s.scape) scape = s.scape;
   const sc = scapes.find(x => x.id === scape);
   $('scape').querySelector('.val').textContent = sc ? sc.name : '';
+  $('tag-scape').textContent = sc ? sc.name.toUpperCase() : '';
+  $('tag-list').textContent = song.artist.toUpperCase();
+  wake();
+}
+
+// the scrolling title: still when it fits, else round and round at an even reading speed, starting in view
+function marquee() {
+  const box = document.querySelector('.marquee'), el = $('marquee');
+  const sc = scapes.find(x => x.id === scape);
+  const text = song.title ? [song.title, song.artist, sc && sc.name].filter(Boolean).join('  ·  ') : 'MallCore Radio';
+  el.textContent = text;
+  box.classList.remove('scroll');
+  const w = el.scrollWidth;
+  if (w <= box.clientWidth) return;
+  el.textContent = text + '  ·  ' + text + '  ·  ';
+  box.classList.add('scroll');
+  box.style.setProperty('--secs', (el.scrollWidth / 2 / 60).toFixed(1) + 's');
 }
 
 $('play').addEventListener('click', () => {
@@ -95,16 +110,35 @@ function chips(f, list) {
     bs[i].setAttribute('aria-pressed', String(!!c.on));
   });
 }
-for (const row of document.querySelectorAll('.level')) {
-  const k = row.dataset.layer;
-  for (const b of row.querySelectorAll('.step')) {
-    b.addEventListener('click', () => {
-      const v = b.dataset.d === '1' ? stepUp(k, levels[k]) : stepDown(k, levels[k]);
-      if (v === levels[k]) return;
-      levels[k] = v; row.querySelector('.val').textContent = String(v);
-      Radio.setLevel(k, v).then(show, () => {});
-    });
-  }
+
+// The faders: the number above follows the thumb at once, and the engine hears the newest value once a frame while
+// it moves. A fader in the hand isn't moved by the radio's own state.
+const held = new Set();
+const pending = new Map();
+let flushing = 0;
+function fader(k) {
+  const row = document.querySelector(`.fader[data-layer="${k}"]`);
+  row.querySelector('.val').textContent = String(levels[k]);
+  const input = row.querySelector('input');
+  if (Number(input.value) !== levels[k]) input.value = levels[k];
+  input.style.setProperty('--fill', levels[k] * 10 + '%');
+}
+function flush() {
+  flushing = 0;
+  for (const [k, v] of pending) Radio.setLevel(k, v).catch(() => {});
+  pending.clear();
+}
+for (const row of document.querySelectorAll('.fader')) {
+  const k = row.dataset.layer, input = row.querySelector('input');
+  input.addEventListener('pointerdown', () => held.add(k));
+  for (const ev of ['pointerup', 'pointercancel', 'change']) input.addEventListener(ev, () => held.delete(k));
+  input.addEventListener('input', () => {
+    levels[k] = Number(input.value);
+    fader(k);
+    if (k === 'rain') $('tag-rain').classList.toggle('on', levels.rain > 0);
+    pending.set(k, levels[k]);
+    if (!flushing) flushing = requestAnimationFrame(flush);
+  });
 }
 
 // the soundscape row steps through them, round and round
@@ -114,12 +148,144 @@ for (const b of $('scape').querySelectorAll('.step')) {
     const i = scapes.findIndex(x => x.id === scape), n = scapes.length;
     scape = scapes[(i + (b.dataset.d === '1' ? 1 : n - 1)) % n].id;
     $('scape').querySelector('.val').textContent = scapes.find(x => x.id === scape).name;
-    Radio.setScape(scape).then(show, () => {});
+    Radio.setScape(scape).then(s => { show(s); marquee(); }, () => {});
   });
 }
 
+// Mix and Shuffle roll up to their title bars, from their own ▲ or the player's toggles, and stay as they were left
+function roll(id, open) {
+  $(id).classList.toggle('rolled', !open);
+  $(id).querySelector('.roll').textContent = open ? '▲' : '▼';
+  $(id).querySelector('.roll').setAttribute('aria-label', (open ? 'Roll up ' : 'Open ') + (id === 'mix' ? 'Mix' : 'Shuffle'));
+  for (const b of document.querySelectorAll(`.toggles [data-window="${id}"]`)) b.setAttribute('aria-pressed', String(open));
+  try { localStorage.setItem('radio.' + id, open ? 'open' : 'rolled'); } catch (e) {}
+}
+for (const id of ['mix', 'shuffle']) {
+  let open = true;
+  try { open = localStorage.getItem('radio.' + id) !== 'rolled'; } catch (e) {}
+  roll(id, open);
+}
+for (const b of document.querySelectorAll('[data-window]')) {
+  b.addEventListener('click', () => { const id = b.dataset.window; roll(id, $(id).classList.contains('rolled')); });
+}
+
+// The display: while the song plays and the screen shows, the spectrum and the time are asked for about 30 times a
+// second (one request at a time), and draw nothing new while paused. Bars jump up and fall back slowly; each has a
+// cap that holds a moment at its peak, then drops.
+const BARS = 20, SEGS = 14;
+const cv = $('spectrum'), g = cv.getContext('2d');
+const bar = new Float32Array(BARS), peakCap = new Float32Array(BARS), capHold = new Float32Array(BARS);
+let looping = false, inFlight = false, lastAt = 0, lastDraw = 0;
+// every bar climbs the same ladder of the palette: green at the bottom through teal, sky, blue, lavender, mauve and pink
+// to red at the top
+const HUES = ['#a6e3a1', '#94e2d5', '#89dceb', '#89b4fa', '#b4befe', '#cba6f7', '#f5c2e7', '#f38ba8'];
+const mix = (a, b, t) => '#' + [1, 3, 5].map(i => Math.round(parseInt(a.substr(i, 2), 16) * (1 - t) + parseInt(b.substr(i, 2), 16) * t)
+  .toString(16).padStart(2, '0')).join('');
+const SEG_COLOR = Array.from({ length: SEGS }, (_, k) => {
+  const x = (k / (SEGS - 1)) * (HUES.length - 1), i = Math.min(HUES.length - 2, Math.floor(x));
+  return mix(HUES[i], HUES[i + 1], x - i);
+});
+function sizeCanvas() {
+  const r = window.devicePixelRatio || 1;
+  cv.width = Math.round(cv.clientWidth * r); cv.height = Math.round(cv.clientHeight * r);
+}
+function draw() {
+  const w = cv.width, h = cv.height, bw = w / BARS, sh = h / SEGS;
+  g.clearRect(0, 0, w, h);
+  for (let b = 0; b < BARS; b++) {
+    const x = Math.round(b * bw), xw = Math.max(1, Math.round(bw * 0.75));
+    const lit = Math.round(bar[b] * SEGS);
+    for (let i = 0; i < lit; i++) { g.fillStyle = SEG_COLOR[i]; g.fillRect(x, Math.round(h - (i + 1) * sh), xw, Math.max(1, Math.round(sh * 0.7))); }
+    const c = Math.min(SEGS - 1, Math.round(peakCap[b] * SEGS));
+    if (peakCap[b] > 0.02) { g.fillStyle = '#cdd6f4'; g.fillRect(x, Math.round(h - (c + 1) * sh), xw, Math.max(1, Math.round(sh * 0.35))); }
+  }
+}
+function fall(dt) {
+  let any = false;
+  for (let b = 0; b < BARS; b++) {
+    bar[b] = Math.max(0, bar[b] - dt * 1.6);
+    if (capHold[b] > 0) capHold[b] -= dt; else peakCap[b] = Math.max(0, peakCap[b] - dt * 0.9);
+    any = any || bar[b] > 0 || peakCap[b] > 0;
+  }
+  return any;
+}
+function clockText(sec) {
+  sec = Math.max(0, Math.floor(sec || 0));
+  return String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0');
+}
+function onDisplay(d) {
+  for (let b = 0; b < BARS && b < d.bars.length; b++) {
+    const v = d.bars[b] / 255;
+    if (v > bar[b]) bar[b] = v;
+    if (bar[b] >= peakCap[b]) { peakCap[b] = bar[b]; capHold[b] = 0.4; }
+  }
+  onProgress(d);
+}
+function frame(t) {
+  const dt = lastDraw ? Math.min(0.1, (t - lastDraw) / 1000) : 0;
+  const due = t - lastAt >= 32;
+  if (!due) { requestAnimationFrame(frame); return; }
+  lastAt = t; lastDraw = t;
+  const still = fall(dt);
+  if (playing && !inFlight) {
+    inFlight = true;
+    Radio.getDisplay(BARS).then(d => { inFlight = false; onDisplay(d); }, () => { inFlight = false; });
+  }
+  draw();
+  if (playing || still) requestAnimationFrame(frame); else { looping = false; lastDraw = 0; }
+}
+function wake() {
+  if (looping || document.hidden) return;
+  looping = true; lastAt = 0;
+  // the time while paused, once
+  if (!playing) Radio.getDisplay(BARS).then(onProgress, () => {});
+  requestAnimationFrame(frame);
+}
+
+// The scrubber: the song's place, and a drag to anywhere in it. While held it shows where it's pointing; let go, the
+// song crossfades to there, and the bar waits for it (a few seconds at most) before following the song again.
+const scrub = $('scrub');
+let dur = 0, scrubbing = false, seekTo = -1, seekAt = 0;
+function setScrub(sec) {
+  const f = dur > 0 ? Math.min(1, Math.max(0, sec / dur)) : 0;
+  scrub.value = String(Math.round(f * 1000));
+  scrub.style.setProperty('--fill', (f * 100).toFixed(1) + '%');
+  $('elapsed').textContent = clockText(sec);
+}
+function onProgress(d) {
+  dur = d.dur || 0;
+  scrub.disabled = !(dur > 0);
+  if (scrubbing) return;
+  if (seekTo >= 0) {
+    if (Math.abs(d.pos - seekTo) > 2 && performance.now() - seekAt < 4000) return;
+    seekTo = -1;
+  }
+  setScrub(d.pos);
+}
+scrub.addEventListener('pointerdown', () => { scrubbing = true; });
+scrub.addEventListener('input', () => { scrubbing = true; setScrub((Number(scrub.value) / 1000) * dur); });
+scrub.addEventListener('change', () => {
+  scrubbing = false;
+  seekTo = (Number(scrub.value) / 1000) * dur; seekAt = performance.now();
+  setScrub(seekTo);
+  Radio.seek(seekTo).then(show, () => { seekTo = -1; });
+});
+scrub.addEventListener('pointercancel', () => { scrubbing = false; });
+document.addEventListener('visibilitychange', wake);
+window.addEventListener('resize', () => { sizeCanvas(); draw(); marquee(); });
+sizeCanvas();
+
+// the clock in the title bar, set on the minute
+function tick() {
+  const d = new Date();
+  $('clock').textContent = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  setTimeout(tick, 60000 - (d.getSeconds() * 1000 + d.getMilliseconds()) + 50);
+}
+tick();
+
 Radio.addListener('state', show);
 Radio.getState().then(show);
+marquee();
 
 // Stats: five taps on the version line open a panel of what the radio costs on this phone, refreshed every 2 s,
 // with a report to copy and paste
@@ -139,6 +305,7 @@ function statsReport(s) {
     `  ATC and PA ${pct(s.speech)}, mix and fans ${pct(s.mix)}`,
     `Callbacks: ${s.callbacks} of ${Math.round(s.framesPerCallback)} frames`,
     `Slowest: ${s.worstMs.toFixed(2)} ms of ${s.worstBudgetMs.toFixed(1)} ms`,
+    `Buffer: ${s.bufferMs.toFixed(0)} ms (the phone's own ${s.longBufferMs.toFixed(0)} ms), ${s.underruns} underruns`,
     '',
     `Battery: ${s.battery}%${s.charging ? ', charging' : ''}`,
     `Drain: ${s.drainPctPerHour.toFixed(1)}%/h` + (s.drainMahPerHour >= 0 ? `, ${s.drainMahPerHour.toFixed(0)} mAh/h` : ''),

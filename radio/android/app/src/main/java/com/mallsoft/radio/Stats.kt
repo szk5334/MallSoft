@@ -56,6 +56,11 @@ class Stats(private val context: Context, private val radio: Radio) {
             // the slowest callback since the engine started, against the time its frames last
             put("worstMs", e[9] / 1e6)
             put("worstBudgetMs", e[10] / 48.0)
+            // the audio stream's buffer now and the phone's own, and how often it ran dry
+            val b = radio.buffer()
+            put("bufferMs", b[0] / 48.0)
+            put("longBufferMs", b[1] / 48.0)
+            put("underruns", b[2])
             val level = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
             put("battery", level)
             put("charging", battery.isCharging)

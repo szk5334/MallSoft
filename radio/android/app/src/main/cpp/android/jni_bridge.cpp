@@ -1,5 +1,7 @@
 // The engine on Android: its audio stream (AAudio, in power-saving mode, so the phone can fill big buffers rarely),
 // its worker and loader threads, and the calls from and to Kotlin (com.mallsoft.radio.Engine).
+// While the player's screen is showing, the stream keeps a short buffer, so a fader is heard as it moves and the
+// spectrum keeps time with the speaker; with the screen off or away it goes back to the phone's own, long buffer.
 #include <aaudio/AAudio.h>
 #include <android/asset_manager_jni.h>
 #include <jni.h>
@@ -11,6 +13,8 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <time.h>
+#include <algorithm>
 
 #include "codec_source.h"
 #include "engine.h"
@@ -20,6 +24,7 @@ using namespace mc;
 namespace {
 
 constexpr double kStopAfterQuiet = 2;   // seconds of nothing to hear before the stream closes
+constexpr int32_t kShortBuffer = 1920;  // frames (40 ms) at least, while the screen shows; two bursts if more
 
 struct Host {
     JavaVM* vm = nullptr;
@@ -32,7 +37,10 @@ struct Host {
     std::atomic<bool> stopping{false}, reopen{false};
     std::mutex mu;
     std::condition_variable cv;
+    std::mutex streamMu;                // the stream, between the worker and the app's calls
     AAudioStream* stream = nullptr;
+    int32_t longBuffer = 0;             // the stream's buffer as the phone opened it, in frames
+    std::atomic<bool> showing{false};   // the player's screen is up
 
     JNIEnv* env() {
         JNIEnv* e = nullptr;
@@ -55,6 +63,7 @@ void onAudioError(AAudioStream*, void* user, aaudio_result_t) {
 }
 
 void openStream(Host& h) {
+    std::lock_guard<std::mutex> lk(h.streamMu);
     AAudioStreamBuilder* b = nullptr;
     if (AAudio_createStreamBuilder(&b) != AAUDIO_OK) return;
     AAudioStreamBuilder_setFormat(b, AAUDIO_FORMAT_PCM_FLOAT);
@@ -69,6 +78,7 @@ void openStream(Host& h) {
     AAudioStreamBuilder_setDataCallback(b, onAudio, &h);
     AAudioStreamBuilder_setErrorCallback(b, onAudioError, &h);
     if (AAudioStreamBuilder_openStream(b, &h.stream) == AAUDIO_OK) {
+        h.longBuffer = AAudioStream_getBufferSizeInFrames(h.stream);
         if (AAudioStream_requestStart(h.stream) != AAUDIO_OK) { AAudioStream_close(h.stream); h.stream = nullptr; }
     } else {
         h.stream = nullptr;
@@ -77,10 +87,36 @@ void openStream(Host& h) {
 }
 
 void closeStream(Host& h) {
+    std::lock_guard<std::mutex> lk(h.streamMu);
     if (!h.stream) return;
     AAudioStream_requestStop(h.stream);
     AAudioStream_close(h.stream);
     h.stream = nullptr;
+}
+
+// the buffer the stream should keep now: short while the screen shows, else the phone's own
+void fitBuffer(Host& h) {
+    std::lock_guard<std::mutex> lk(h.streamMu);
+    if (!h.stream || h.longBuffer <= 0) return;
+    int32_t want = h.longBuffer;
+    if (h.showing) want = std::min(h.longBuffer, std::max(kShortBuffer, 2 * AAudioStream_getFramesPerBurst(h.stream)));
+    if (AAudioStream_getBufferSizeInFrames(h.stream) != want) AAudioStream_setBufferSizeInFrames(h.stream, want);
+}
+
+// frames written to the stream that the speaker hasn't played yet
+int64_t framesAhead(Host& h) {
+    std::lock_guard<std::mutex> lk(h.streamMu);
+    if (!h.stream) return 0;
+    int64_t pos = 0, ns = 0;
+    const int64_t written = AAudioStream_getFramesWritten(h.stream);
+    if (AAudioStream_getTimestamp(h.stream, CLOCK_MONOTONIC, &pos, &ns) == AAUDIO_OK) {
+        timespec ts;
+        clock_gettime(CLOCK_MONOTONIC, &ts);
+        const int64_t now = (int64_t) ts.tv_sec * 1000000000 + ts.tv_nsec;
+        const int64_t played = pos + (now - ns) * kRate / 1000000000;
+        return std::max<int64_t>(0, written - played);
+    }
+    return AAudioStream_getBufferSizeInFrames(h.stream);
 }
 
 void attach(Host& h) {
@@ -100,6 +136,7 @@ void workerLoop(Host* h) {
         if (!quiet) {
             quietSince = -1;
             if (!h->stream) openStream(*h);
+            fitBuffer(*h);
         } else if (h->stream) {
             if (quietSince < 0) quietSince = now;
             else if (now - quietSince >= kStopAfterQuiet) closeStream(*h);
@@ -171,6 +208,32 @@ JNIEXPORT void JNICALL Java_com_mallsoft_radio_Engine_nativePause(JNIEnv*, jobje
 JNIEXPORT void JNICALL Java_com_mallsoft_radio_Engine_nativeSetLevel(JNIEnv*, jobject, jlong p, jint layer, jfloat level) {
     host(p)->engine->setLevel((Layer) layer, level); host(p)->wake();
 }
+// the player's screen up or not: the spectrum's ring and the short buffer follow
+JNIEXPORT void JNICALL Java_com_mallsoft_radio_Engine_nativeSetShowing(JNIEnv*, jobject, jlong p, jboolean on) {
+    host(p)->showing = on; host(p)->engine->spectrum().setOn(on); host(p)->wake();
+}
+// the spectrum's bars (0 to 255) for what the speaker is playing now
+JNIEXPORT jbyteArray JNICALL Java_com_mallsoft_radio_Engine_nativeSpectrum(JNIEnv* env, jobject, jlong p, jint bars) {
+    uint8_t v[Spectrum::kMaxBars];
+    int n = host(p)->engine->spectrum().bars(v, bars, framesAhead(*host(p)), kRate);
+    jbyteArray a = env->NewByteArray(n);
+    env->SetByteArrayRegion(a, 0, n, reinterpret_cast<jbyte*>(v));
+    return a;
+}
+// the stream's buffer now, the phone's own, both in frames, and how many times it ran dry
+JNIEXPORT jintArray JNICALL Java_com_mallsoft_radio_Engine_nativeBuffer(JNIEnv* env, jobject, jlong p) {
+    Host* h = host(p);
+    jint v[3] = {0, 0, 0};
+    {
+        std::lock_guard<std::mutex> lk(h->streamMu);
+        if (h->stream) { v[0] = AAudioStream_getBufferSizeInFrames(h->stream); v[2] = AAudioStream_getXRunCount(h->stream); }
+        v[1] = h->longBuffer;
+    }
+    jintArray a = env->NewIntArray(3);
+    env->SetIntArrayRegion(a, 0, 3, v);
+    return a;
+}
+JNIEXPORT jdouble JNICALL Java_com_mallsoft_radio_Engine_nativeSongDur(JNIEnv*, jobject, jlong p) { return host(p)->engine->songDur(); }
 JNIEXPORT void JNICALL Java_com_mallsoft_radio_Engine_nativeSkip(JNIEnv*, jobject, jlong p) { host(p)->engine->skip(); }
 JNIEXPORT void JNICALL Java_com_mallsoft_radio_Engine_nativeDuck(JNIEnv*, jobject, jlong p, jfloat g) { host(p)->engine->setDuck(g); }
 // the render's costs: music, soundscape, rain, noise and mix nanoseconds, then the total, frames, callbacks, and the
@@ -193,10 +256,10 @@ JNIEXPORT void JNICALL Java_com_mallsoft_radio_Engine_nativeCue(JNIEnv* env, job
     env->ReleaseStringUTFChars(uri, b);
     host(p)->wake();
 }
-JNIEXPORT void JNICALL Java_com_mallsoft_radio_Engine_nativeReplaceNext(JNIEnv* env, jobject, jlong p, jstring id, jstring uri, jfloat gain) {
+JNIEXPORT void JNICALL Java_com_mallsoft_radio_Engine_nativeReplaceNext(JNIEnv* env, jobject, jlong p, jstring id, jstring uri, jfloat gain, jdouble at) {
     const char* a = env->GetStringUTFChars(id, nullptr);
     const char* b = env->GetStringUTFChars(uri, nullptr);
-    host(p)->engine->replaceNext(a, b, gain);
+    host(p)->engine->replaceNext(a, b, gain, at);
     env->ReleaseStringUTFChars(id, a);
     env->ReleaseStringUTFChars(uri, b);
     host(p)->wake();
