@@ -19,3 +19,8 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# The sound engine calls back into Kotlin by name from its own threads.
+-keepclassmembers class com.mallsoft.radio.Engine {
+    private void onEngineEvent(int, java.lang.String);
+}

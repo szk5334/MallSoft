@@ -1,0 +1,13 @@
+# The engine's tests, built and run on Linux: python3 radio/engine-tests/run.py
+cmake_minimum_required(VERSION 3.18)
+project(mallcore_engine_tests CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+set(ENGINE ${CMAKE_CURRENT_SOURCE_DIR}/../android/app/src/main/cpp/engine)
+add_executable(engine_test engine_test.cpp ${ENGINE}/engine.cpp)
+target_include_directories(engine_test PRIVATE ${ENGINE})
+find_package(Threads REQUIRED)
+target_link_libraries(engine_test Threads::Threads)

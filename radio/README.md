@@ -1,27 +1,42 @@
 # MallCore Radio
 
-An offline music radio and alarm clock for Android, built with Capacitor: the screens are web pages in `www/`, and
-playback lives in a native Media3 service so it keeps going with the screen off.
+An offline music radio and alarm clock for Android, built with Capacitor: the screens are web pages in `www/`,
+playback lives in a native Media3 service so it keeps going with the screen off, and the sound comes from a C++
+engine on Android's audio thread.
 
 - `www/`: the screens (Windows 95 chrome in Catppuccin Mocha). `radio.js` drives the native `Radio` plugin.
 - `android/app/src/main/java/com/mallsoft/radio/`:
-  - `RadioService.kt`: the playback service (ExoPlayer in a `MediaSessionService`), with lock-screen, notification and
-    Bluetooth controls.
-  - `RadioPlugin.kt`: the screens' remote control (play, pause, state events, the installed version, opening links).
+  - `Radio.kt`: the radio itself: the engine, the shuffle (the game's), the volumes. Everything else works through it.
+  - `Engine.kt`: the native engine's Kotlin side.
+  - `RadioService.kt` and `RadioPlayer.kt`: the playback service and the radio as Media3 sees it, for the lock-screen,
+    notification and Bluetooth controls; audio focus and headphones coming out.
+  - `RadioPlugin.kt`: the screens' remote control (play, pause, next, the volumes, state events, the installed
+    version, opening links).
   - `MainActivity.kt`: the WebView host.
-- Songs come from `mallsort/music/` at build time (`copyRadioMusic` in `android/app/build.gradle`), so each file is
-  in the repo once.
+- `android/app/src/main/cpp/`: the sound engine.
+  - `engine/`: plain C++, also built on Linux by the tests. `engine.cpp` mixes the music (two voices crossing ½ s
+    before each song ends), Storm (the bed's two voices and the claps, timed by its mood) and Noise through the
+    game's filters and levels; `dsp.h` holds the models of the Web Audio nodes and the game's noise and rng.
+  - `android/`: the AAudio stream (power-saving mode, closed 2 s after there's nothing to hear), the decoders
+    (Android's own, Opus in WebM) and the JNI bridge.
+- `engine-tests/run.py`: the engine against what it models (scipy's Butterworth, the game's JS in node, the Web
+  Audio spec), a mix of real files, and the render's CPU cost. About 10 s.
+- Data: `tools/radio-data.mjs` writes `radio-data.json` (the songs and the storm) from the game's `data/music.js` and
+  `data/storm.js`. The storm's recordings come from `mallsort/music/storm/` at build time (`copyRadioMusic` in
+  `android/app/build.gradle`), so each file is in the repo once. The songs stream from the game's site until the
+  library downloads them.
 
 ## Building
 GitHub builds every push that touches `radio/` (`.github/workflows/radio.yml`), signs the APK and publishes it:
-`main` as release `radio-v0.1.<build>`, any other branch as the prerelease `radio-test-<build>` (one at a time). The
+`main` as release `radio-v0.2.<build>`, any other branch as the prerelease `radio-test-<build>` (one at a time). The
 app checks the releases on launch and offers a newer APK. Signing uses the repository secrets `RADIO_KEYSTORE`
 (base64 of the PKCS12 keystore, alias `mallcore-radio`) and `RADIO_KEY_PASSWORD`. Every build must be signed with
 that same key, or phones refuse it as an update.
 
-Locally (Node 24+, JDK 21, Android SDK with platform 37):
+Locally (Node 24+, JDK 21, Android SDK with platform 37, NDK and CMake):
 
-    cd radio && npm ci && npx cap sync android
+    cd radio && npm ci && npm run sync
     cd android && ./gradlew assembleDebug
 
-`npx cap sync android` copies `www/` into the app; run it after changing the screens.
+`npm run sync` writes the radio's data and copies `www/` into the app; run it after changing either. The engine
+needs the NDK and CMake versions named in `android/app/build.gradle`.

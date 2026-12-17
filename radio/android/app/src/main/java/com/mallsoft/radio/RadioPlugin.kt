@@ -21,8 +21,9 @@ import com.getcapacitor.annotation.CapacitorPlugin
 import com.google.common.util.concurrent.ListenableFuture
 
 /**
- * The web screens' remote control: play, pause and what's playing, sent to and read from [RadioService]
- * through a Media3 controller. Every change in the player reaches the page as a "state" event.
+ * The web screens' remote control. Play, pause and next go to [RadioService] through a Media3 controller, so the
+ * service and its notification follow; the volumes go straight to [Radio]. Every change reaches the page as a
+ * "state" event.
  * Capacitor runs plugin methods on a background thread, and a controller may only be used on the main thread,
  * so every method that touches it moves there first.
  */
@@ -31,6 +32,8 @@ class RadioPlugin : Plugin() {
     private var future: ListenableFuture<MediaController>? = null
     private var controller: MediaController? = null
     private val main = Handler(Looper.getMainLooper())
+    private val radio by lazy { Radio.of(context) }
+    private val onRadio: () -> Unit = { notifyListeners("state", state(), true) }
 
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
@@ -39,6 +42,7 @@ class RadioPlugin : Plugin() {
     }
 
     override fun load() {
+        radio.addListener(onRadio)
         val token = SessionToken(context, ComponentName(context, RadioService::class.java))
         val f = MediaController.Builder(context, token).buildAsync()
         future = f
@@ -51,6 +55,7 @@ class RadioPlugin : Plugin() {
     }
 
     override fun handleOnDestroy() {
+        radio.removeListener(onRadio)
         controller?.removeListener(listener)
         future?.let { MediaController.releaseFuture(it) }
         controller = null
@@ -58,13 +63,15 @@ class RadioPlugin : Plugin() {
     }
 
     private fun state(): JSObject {
-        val c = controller
-        val meta = c?.mediaMetadata
+        val song = radio.current
         return JSObject().apply {
-            put("ready", c != null)
-            put("playing", c?.playWhenReady == true)
-            put("title", meta?.title?.toString() ?: "")
-            put("artist", meta?.artist?.toString() ?: "")
+            put("ready", controller != null)
+            put("playing", radio.playing)
+            put("title", song?.title ?: "")
+            put("artist", song?.list ?: "")
+            put("music", radio.level(Engine.MUSIC).toDouble())
+            put("storm", radio.level(Engine.STORM).toDouble())
+            put("noise", radio.level(Engine.NOISE).toDouble())
         }
     }
 
@@ -98,6 +105,21 @@ class RadioPlugin : Plugin() {
 
     @PluginMethod
     fun pause(call: PluginCall) = withController(call) { it.pause() }
+
+    @PluginMethod
+    fun next(call: PluginCall) = withController(call) { it.seekToNextMediaItem() }
+
+    /** A layer's volume: layer "music", "storm" or "noise", level 0 to 10. */
+    @PluginMethod
+    fun setLevel(call: PluginCall) {
+        val layer = when (call.getString("layer")) { "music" -> Engine.MUSIC; "storm" -> Engine.STORM; "noise" -> Engine.NOISE; else -> -1 }
+        val level = call.getFloat("level")
+        if (layer < 0 || level == null) { call.reject("Unknown layer or level"); return }
+        main.post {
+            radio.setLevel(layer, level)
+            call.resolve(state())
+        }
+    }
 
     /** The installed version, for the update check. */
     @PluginMethod
