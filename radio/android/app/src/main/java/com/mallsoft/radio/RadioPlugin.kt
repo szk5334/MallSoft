@@ -71,7 +71,8 @@ class RadioPlugin : Plugin() {
             put("title", song?.title ?: "")
             put("artist", song?.list ?: "")
             put("music", radio.level(Engine.MUSIC).toDouble())
-            put("storm", radio.level(Engine.STORM).toDouble())
+            put("rain", radio.level(Engine.RAIN).toDouble())
+            put("rainMotion", radio.rainMotion)
             put("noise", radio.level(Engine.NOISE).toDouble())
             put("scape", radio.scape)
             put("scapes", JSArray().apply { radio.scapes.forEach { put(JSObject().put("id", it.id).put("name", it.name)) } })
@@ -112,14 +113,25 @@ class RadioPlugin : Plugin() {
     @PluginMethod
     fun next(call: PluginCall) = withController(call) { it.seekToNextMediaItem() }
 
-    /** A layer's volume: layer "music", "storm" or "noise", level 0 to 10. */
+    /** A layer's volume: layer "music", "rain" or "noise", level 0 to 10. */
     @PluginMethod
     fun setLevel(call: PluginCall) {
-        val layer = when (call.getString("layer")) { "music" -> Engine.MUSIC; "storm" -> Engine.STORM; "noise" -> Engine.NOISE; else -> -1 }
+        val layer = when (call.getString("layer")) { "music" -> Engine.MUSIC; "rain" -> Engine.RAIN; "noise" -> Engine.NOISE; else -> -1 }
         val level = call.getFloat("level")
         if (layer < 0 || level == null) { call.reject("Unknown layer or level"); return }
         main.post {
             radio.setLevel(layer, level)
+            call.resolve(state())
+        }
+    }
+
+    /** Whether the rain moves: on, true or false. */
+    @PluginMethod
+    fun setRainMotion(call: PluginCall) {
+        val on = call.getBoolean("on")
+        if (on == null) { call.reject("Missing on"); return }
+        main.post {
+            radio.setRainMotion(on)
             call.resolve(state())
         }
     }

@@ -33,5 +33,9 @@ body{display:flex;align-items:center;justify-content:center;
 .pick .name{font-size:20px;font-weight:700;margin-right:8px}
 .pick .val{text-align:center;font-size:22px;font-weight:700;color:var(--accent)}
 .level .name{font-size:20px;font-weight:700}
+.toggle{display:grid;grid-template-columns:1fr 136px;align-items:center;gap:8px}
+.toggle .name{font-size:20px;font-weight:700}
+.toggle .btn{font-size:22px}
+.toggle .btn[aria-pressed="true"]{box-shadow:var(--down);color:var(--accent)}
 .level .val{text-align:center;font-size:24px;font-weight:700;color:var(--accent);font-variant-numeric:tabular-nums}
 .step{min-height:56px;font-size:28px;padding:0}

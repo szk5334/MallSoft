@@ -7,6 +7,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 add_library(radioengine SHARED
     engine/engine.cpp
+    engine/rain.cpp
     android/codec_source.cpp
     android/jni_bridge.cpp)
 target_include_directories(radioengine PRIVATE engine android)

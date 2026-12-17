@@ -124,23 +124,13 @@ Host* host(jlong p) { return reinterpret_cast<Host*>(p); }
 extern "C" {
 
 JNIEXPORT jlong JNICALL Java_com_mallsoft_radio_Engine_nativeCreate(JNIEnv* env, jobject self, jobject assets,
-                                                                      jstring bedUri, jstring thunderUri, jdouble bedSecs,
-                                                                      jdouble lufs, jdouble clapGain, jdoubleArray claps, jint seed) {
+                                                                      jint seed) {
     auto* h = new Host();
     env->GetJavaVM(&h->vm);
     h->listener = env->NewGlobalRef(self);
     h->onEvent = env->GetMethodID(env->GetObjectClass(self), "onEngineEvent", "(ILjava/lang/String;)V");
     h->assetsRef = env->NewGlobalRef(assets);
     h->assets = AAssetManager_fromJava(env, h->assetsRef);
-
-    StormData sd;
-    const char* s = env->GetStringUTFChars(bedUri, nullptr); sd.bedUri = s; env->ReleaseStringUTFChars(bedUri, s);
-    s = env->GetStringUTFChars(thunderUri, nullptr); sd.thunderUri = s; env->ReleaseStringUTFChars(thunderUri, s);
-    sd.bedSecs = bedSecs; sd.lufs = lufs; sd.clapGain = clapGain;
-    jsize n = env->GetArrayLength(claps);
-    jdouble* c = env->GetDoubleArrayElements(claps, nullptr);
-    for (jsize i = 0; i + 1 < n; i += 2) sd.claps.emplace_back(c[i], c[i + 1]);
-    env->ReleaseDoubleArrayElements(claps, c, JNI_ABORT);
 
     AAssetManager* am = h->assets;
     h->engine.reset(new Engine(
@@ -153,7 +143,7 @@ JNIEXPORT jlong JNICALL Java_com_mallsoft_radio_Engine_nativeCreate(JNIEnv* env,
             if (e->ExceptionCheck()) e->ExceptionClear();
             e->DeleteLocalRef(js);
         },
-        sd, (uint32_t) seed));
+        (uint32_t) seed));
     h->worker = std::thread(workerLoop, h);
     h->loader = std::thread(loaderLoop, h);
     return reinterpret_cast<jlong>(h);
@@ -183,6 +173,9 @@ JNIEXPORT void JNICALL Java_com_mallsoft_radio_Engine_nativeSetLevel(JNIEnv*, jo
 }
 JNIEXPORT void JNICALL Java_com_mallsoft_radio_Engine_nativeSkip(JNIEnv*, jobject, jlong p) { host(p)->engine->skip(); }
 JNIEXPORT void JNICALL Java_com_mallsoft_radio_Engine_nativeDuck(JNIEnv*, jobject, jlong p, jfloat g) { host(p)->engine->setDuck(g); }
+JNIEXPORT void JNICALL Java_com_mallsoft_radio_Engine_nativeSetRainMotion(JNIEnv*, jobject, jlong p, jboolean on) {
+    host(p)->engine->setRainMotion(on);
+}
 JNIEXPORT void JNICALL Java_com_mallsoft_radio_Engine_nativeCue(JNIEnv* env, jobject, jlong p, jstring id, jstring uri, jfloat gain) {
     const char* a = env->GetStringUTFChars(id, nullptr);
     const char* b = env->GetStringUTFChars(uri, nullptr);

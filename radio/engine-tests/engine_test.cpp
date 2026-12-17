@@ -78,10 +78,6 @@ int main(int argc, char** argv) {
         double secs = std::atof(argv[3]);
         std::vector<std::pair<double, std::string>> log;
         int64_t frame = 0;
-        StormData sd;
-        sd.bedUri = dir + "/bed.f32"; sd.thunderUri = dir + "/thunder.f32";
-        sd.bedSecs = 320.1; sd.lufs = -28.7; sd.clapGain = 1.2589;
-        sd.claps = {{0.0, 16.6}, {17.6, 9.4}, {28.0, 35.5}, {64.5, 27.6}, {93.1, 33.7}};
         std::vector<std::string> songs = {"a", "b", "c", "d", "e", "f"};
         size_t nextSong = 0;
         Engine* E = nullptr;
@@ -94,7 +90,7 @@ int main(int argc, char** argv) {
                 E->cueMusic(s, dir + "/" + s + ".f32", 1.0f);
             }
         };
-        Engine engine([](const std::string& uri) { return std::unique_ptr<PcmSource>(new FileSource(uri)); }, sink, sd, 12345);
+        Engine engine([](const std::string& uri) { return std::unique_ptr<PcmSource>(new FileSource(uri)); }, sink, 12345);
         E = &engine;
         engine.setClock([&] { return frame / 48000.0; });
         std::thread loader([&] { while (engine.load()) {} });
@@ -125,18 +121,31 @@ int main(int argc, char** argv) {
         loader.join();
         writeF32(dir + "/out.f32", all);
         for (auto& [t, s] : log) std::printf("%.3f %s\n", t, s.c_str());
-        std::printf("claps %d\n", engine.clapsStarted());
         std::printf("cpu %.6f\n", renderSecs / secs);
-    } else if (cmd == "cpu") {   // cpu dir secs layers [scapes.txt id]: render cost alone, for the layers given (m, s, n)
+    } else if (cmd == "rain") {   // rain secs motion mmh out.f32: the rain alone at a fixed weight, and its cost
+        double secs = std::atof(argv[2]);
+        Rain rain(4321);
+        rain.setMotion(std::atoi(argv[3]) != 0);
+        rain.setRate(std::atof(argv[4]));
+        const int N = 192;
+        std::vector<float> out(2 * N), all;
+        double renderSecs = 0;
+        for (int64_t f = 0; f < secs * 48000; f += N) {
+            std::fill(out.begin(), out.end(), 0.f);
+            auto c0 = std::chrono::steady_clock::now();
+            rain.render(out.data(), N);
+            renderSecs += std::chrono::duration<double>(std::chrono::steady_clock::now() - c0).count();
+            all.insert(all.end(), out.begin(), out.end());
+        }
+        writeF32(argv[5], all);
+        std::printf("%.6f\n", renderSecs / secs);
+    } else if (cmd == "cpu") {   // cpu dir secs layers [scapes.txt id]: render cost alone, for the layers given (m, r, n)
         std::string dir = argv[2], layers = argv[4];
         double secs = std::atof(argv[3]);
-        StormData sd;
-        sd.bedUri = dir + "/bed.f32"; sd.thunderUri = dir + "/thunder.f32"; sd.bedSecs = 320.1;
-        sd.claps = {{0.0, 16.6}};
         Engine* E = nullptr;
         int64_t frame = 0;
         Engine engine([](const std::string& uri) { return std::unique_ptr<PcmSource>(new FileSource(uri)); },
-                      [&](int ev, const std::string&) { if (ev == kMusicNeeded) E->cueMusic("a", dir + "/a.f32", 1); }, sd, 7);
+                      [&](int ev, const std::string&) { if (ev == kMusicNeeded) E->cueMusic("a", dir + "/a.f32", 1); }, 7);
         E = &engine;
         engine.setClock([&] { return frame / 48000.0; });
         std::thread loader([&] { while (engine.load()) {} });
@@ -147,7 +156,7 @@ int main(int argc, char** argv) {
             engine.setScape(argv[6]);
         }
         if (layers.find('m') != std::string::npos) engine.setLevel(kMusic, 5);
-        if (layers.find('s') != std::string::npos) engine.setLevel(kStorm, 5);
+        if (layers.find('r') != std::string::npos) engine.setLevel(kRain, 5);
         if (layers.find('n') != std::string::npos) engine.setLevel(kNoise, 5);
         engine.play();
         const int N = 960;

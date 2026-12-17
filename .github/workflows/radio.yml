@@ -8,7 +8,7 @@ name: MallCore Radio
 
 on:
   push:
-    paths: ['radio/**', 'mallsort/music/storm/**', 'mallsort/src/data/music.js', 'mallsort/src/data/storm.js', '.github/workflows/radio.yml']
+    paths: ['radio/**', 'mallsort/src/data/music.js', 'mallsort/src/data/scapes.js', '.github/workflows/radio.yml']
   workflow_dispatch:
   workflow_call:   # from the Inbox workflow, after it unpacks radio files onto main
 

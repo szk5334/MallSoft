@@ -11,23 +11,22 @@ engine on Android's audio thread.
   - `RadioService.kt` and `RadioPlayer.kt`: the playback service and the radio as Media3 sees it, for the lock-screen,
     notification and Bluetooth controls; audio focus and headphones coming out.
   - `RadioPlugin.kt`: the screens' remote control (play, pause, next, the volumes, state events, the installed
-    version, opening links, the soundscape).
+    version, opening links, the soundscape, the rain's motion).
   - `MainActivity.kt`: the WebView host.
 - `android/app/src/main/cpp/`: the sound engine.
   - `engine/`: plain C++, also built on Linux by the tests. `engine.cpp` mixes the music (two voices crossing ½ s
-    before each song ends), Storm (the bed's two voices and the claps, timed by its mood) and Noise through the
-    game's filters and levels, the music through its soundscape; `scape.h` plays the game's soundscapes live (the
+    before each song ends), Rain and Noise through the game's filters and levels, the music through its soundscape;
+    `rain.h` makes the rain live (patches of drop impacts around the listener, a far-field hiss, moving objects
+    shading and reflecting it, its weight drifting with the mood; docs/mallcore-rain-thunder-design.md); `scape.h` plays the game's soundscapes live (the
     stages, the tape and the feedback-delay-network room, which rings out under the next one when they change);
     `dsp.h` holds the models of the Web Audio nodes and the game's noise and rng.
   - `android/`: the AAudio stream (power-saving mode, closed 2 s after there's nothing to hear), the decoders
     (Android's own, Opus in WebM) and the JNI bridge.
 - `engine-tests/run.py`: the engine against what it models (scipy's Butterworth, the game's JS in node, the Web
   Audio spec), each soundscape's room against the game's `roomIR` and each whole chain against a model of the game's
-  graph, a mix of real files, and the render's CPU cost. About 30 s.
-- Data: `tools/radio-data.mjs` writes `radio-data.json` (the songs, the storm and the soundscapes) from the game's
-  `data/music.js`, `data/storm.js` and `data/scapes.js`. The storm's recordings come from `mallsort/music/storm/` at build time (`copyRadioMusic` in
-  `android/app/build.gradle`), so each file is in the repo once. The songs stream from the game's site until the
-  library downloads them.
+  graph, the rain's level and spectrum, a mix of real files, and the render's CPU cost. About 30 s.
+- Data: `tools/radio-data.mjs` writes `radio-data.json` (the songs and the soundscapes) from the game's
+  `data/music.js` and `data/scapes.js`. The songs stream from the game's site until the library downloads them.
 
 ## Building
 GitHub builds every push that touches `radio/` (`.github/workflows/radio.yml`), signs the APK and publishes it:
