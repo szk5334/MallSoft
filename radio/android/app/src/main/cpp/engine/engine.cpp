@@ -195,7 +195,10 @@ void Engine::runGroup(Group& g, float* bus, int n, int64_t t0) {
     }
     for (auto& v : g.v)
         if (v->st.load() == Voice::Playing) mixVoice(*v, bus, n, t0);
-    if (&g == &music_ && g.cur >= 0) songPos_.store(g.v[g.cur]->pos / (double) kRate, std::memory_order_relaxed);
+    if (&g == &music_ && g.cur >= 0) {
+        songPos_.store(g.v[g.cur]->pos / (double) kRate, std::memory_order_relaxed);
+        songDur_.store(g.v[g.cur]->dur, std::memory_order_relaxed);
+    }
 }
 
 Engine::Stats Engine::stats() const {
@@ -342,6 +345,7 @@ void Engine::renderMix(float* out, int n, int64_t c0) {
         out[2 * i] = std::fmax(-1.f, std::fmin(1.f, l * m));
         out[2 * i + 1] = std::fmax(-1.f, std::fmin(1.f, r * m));
     }
+    spectrum_.write(out, n);
     lap(kPartMix);
     now_ += n;
 }
@@ -483,6 +487,7 @@ bool Engine::load() {
     }
     // a song hands over to the next ½ s before its end
     if (v.stopAt == INT64_MAX && src->duration() > 2 * kSongX) v.stopAt = (int64_t) ((src->duration() - kSongX) * kRate);
+    v.dur = src->duration();
     v.src = std::move(src);
     v.st = Voice::Ready;
     return true;

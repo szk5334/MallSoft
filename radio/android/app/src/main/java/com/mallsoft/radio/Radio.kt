@@ -164,12 +164,22 @@ class Radio private constructor(context: Context) {
     fun level(layer: Int) = levels[layer]
     /** The engine's render costs (Engine.stats). */
     fun engineStats(): LongArray = engine.stats()
+    /**
+     * A layer's volume, heard at once. A fader sends one a frame while it moves, so this tells no listeners (the
+     * volumes aren't in the media session); the caller gets the new state back.
+     */
     fun setLevel(layer: Int, level: Float) {
         levels[layer] = level.coerceIn(0f, 10f)
-        prefs.edit().putFloat(KEYS[layer], levels[layer]).apply()
         engine.setLevel(layer, levels[layer])
-        changed()
+        prefs.edit().putFloat(KEYS[layer], levels[layer]).apply()
     }
+
+    /** The player's screen is up (the short buffer and the spectrum) or not. */
+    fun setShowing(on: Boolean) = engine.setShowing(on)
+    fun spectrum(bars: Int): ByteArray = engine.spectrum(bars)
+    fun songPos(): Double = engine.songPos()
+    fun songDur(): Double = engine.songDur()
+    fun buffer(): IntArray = engine.buffer()
 
     fun setScape(id: String) {
         if (id == scape || !engine.setScape(id)) return

@@ -8,43 +8,68 @@
 <link rel="stylesheet" href="radio.css">
 </head>
 <body>
-<main class="window">
-  <header class="titlebar">MallCore Radio</header>
-  <section class="body">
-    <div class="display field" aria-live="polite">
-      <div id="title" class="title">&nbsp;</div>
-      <div id="artist" class="artist">&nbsp;</div>
-    </div>
-    <div class="row ctl">
-      <button id="up" class="btn thumb" disabled aria-pressed="false" aria-label="Thumbs up"></button>
-      <button id="back" class="btn" disabled aria-label="Back"></button>
-      <button id="play" class="btn play" disabled aria-label="Play"></button>
-      <button id="next" class="btn" disabled aria-label="Next"></button>
-      <button id="down" class="btn thumb" disabled aria-pressed="false" aria-label="Thumbs down"></button>
-    </div>
-    <div class="filters field">
-      <div class="chips" id="playlists"><span class="name">Playlists</span></div>
-      <div class="chips" id="tempos"><span class="name">Tempo</span></div>
-      <div class="chips" id="rated"><span class="name">Rated</span></div>
-    </div>
-    <div class="mix field">
-      <div class="level" data-layer="music"><span class="name">Music</span><button class="btn step" data-d="-1" aria-label="Music down">−</button><span class="val"></span><button class="btn step" data-d="1" aria-label="Music up">+</button></div>
-      <div class="level" data-layer="rain"><span class="name">Rain</span><button class="btn step" data-d="-1" aria-label="Rain down">−</button><span class="val"></span><button class="btn step" data-d="1" aria-label="Rain up">+</button></div>
-      <div class="level" data-layer="noise"><span class="name">Noise</span><button class="btn step" data-d="-1" aria-label="Noise down">−</button><span class="val"></span><button class="btn step" data-d="1" aria-label="Noise up">+</button></div>
-      <div class="level" data-layer="fan"><span class="name">Box Fan</span><button class="btn step" data-d="-1" aria-label="Box Fan down">−</button><span class="val"></span><button class="btn step" data-d="1" aria-label="Box Fan up">+</button></div>
-      <div class="level" data-layer="hvac"><span class="name">HVAC</span><button class="btn step" data-d="-1" aria-label="HVAC down">−</button><span class="val"></span><button class="btn step" data-d="1" aria-label="HVAC up">+</button></div>
-      <div class="level" data-layer="atc"><span class="name">ATC</span><button class="btn step" data-d="-1" aria-label="ATC down">−</button><span class="val"></span><button class="btn step" data-d="1" aria-label="ATC up">+</button></div>
-      <div class="level" data-layer="pa"><span class="name">PA</span><button class="btn step" data-d="-1" aria-label="PA down">−</button><span class="val"></span><button class="btn step" data-d="1" aria-label="PA up">+</button></div>
-      <div class="pick" id="scape"><span class="name">Sound</span><button class="btn step" data-d="-1" aria-label="Previous soundscape">◀</button><span class="val"></span><button class="btn step" data-d="1" aria-label="Next soundscape">▶</button></div>
-    </div>
-    <button id="update" class="btn" hidden></button>
-    <div id="stats" class="stats" hidden>
-      <pre id="stats-text" class="field"></pre>
-      <div class="row"><button id="stats-copy" class="btn">Copy report</button><button id="stats-reset" class="btn">Reset</button><button id="stats-close" class="btn">Close</button></div>
+<div class="stack">
+  <main class="window" id="player">
+    <header class="titlebar"><span>MallCore Radio</span><span class="clock lcd" id="clock"></span></header>
+    <section class="body">
+      <div class="display" aria-live="polite">
+        <div class="readout">
+          <div class="time lcd"><span id="glyph" class="glyph">■</span><span id="elapsed">00:00</span></div>
+          <canvas id="spectrum" class="spectrum" aria-hidden="true"></canvas>
+        </div>
+        <div class="marquee lcd"><span id="marquee">&nbsp;</span></div>
+        <div class="tags lcd" aria-hidden="true"><span id="tag-scape" class="on"></span><span id="tag-rain">RAIN</span><span id="tag-liked">LIKED</span><span id="tag-list" class="list"></span></div>
+      </div>
+      <div class="progress" aria-hidden="true"><div id="progress"></div></div>
+      <div class="row ctl">
+        <button id="up" class="btn thumb" disabled aria-pressed="false" aria-label="Thumbs up"></button>
+        <button id="back" class="btn" disabled aria-label="Back"></button>
+        <button id="play" class="btn play" disabled aria-label="Play"></button>
+        <button id="next" class="btn" disabled aria-label="Next"></button>
+        <button id="down" class="btn thumb" disabled aria-pressed="false" aria-label="Thumbs down"></button>
+      </div>
+      <div class="row toggles">
+        <button class="btn" data-window="mix" aria-pressed="true">Mix</button>
+        <button class="btn" data-window="shuffle" aria-pressed="true">Shuffle</button>
+        <button class="btn" disabled>Alarm</button>
+      </div>
+      <button id="update" class="btn" hidden></button>
+      <div id="stats" class="stats" hidden>
+        <pre id="stats-text" class="field"></pre>
+        <div class="row"><button id="stats-copy" class="btn">Copy report</button><button id="stats-reset" class="btn">Reset</button><button id="stats-close" class="btn">Close</button></div>
+      </div>
+    </section>
+  </main>
+
+  <section class="window" id="mix">
+    <header class="titlebar"><span>Mix</span><button class="btn roll" data-window="mix" aria-label="Roll up Mix">▲</button></header>
+    <div class="body">
+      <div class="pick" id="scape"><span class="name">Sound</span><button class="btn step" data-d="-1" aria-label="Previous soundscape">◀</button><span class="val lcd"></span><button class="btn step" data-d="1" aria-label="Next soundscape">▶</button></div>
+      <div class="faders field">
+        <label class="fader" data-layer="music" style="--c:#cba6f7"><span class="val lcd"></span><input type="range" min="0" max="10" step="0.5" aria-label="Music"><span class="name">Music</span></label>
+        <label class="fader" data-layer="rain" style="--c:#89b4fa"><span class="val lcd"></span><input type="range" min="0" max="10" step="0.5" aria-label="Rain"><span class="name">Rain</span></label>
+        <label class="fader" data-layer="noise" style="--c:#b4befe"><span class="val lcd"></span><input type="range" min="0" max="10" step="0.5" aria-label="Noise"><span class="name">Noise</span></label>
+        <label class="fader" data-layer="fan" style="--c:#94e2d5"><span class="val lcd"></span><input type="range" min="0" max="10" step="0.5" aria-label="Box Fan"><span class="name">Box Fan</span></label>
+        <label class="fader" data-layer="hvac" style="--c:#89dceb"><span class="val lcd"></span><input type="range" min="0" max="10" step="0.5" aria-label="HVAC"><span class="name">HVAC</span></label>
+        <label class="fader" data-layer="atc" style="--c:#f9e2af"><span class="val lcd"></span><input type="range" min="0" max="10" step="0.5" aria-label="ATC"><span class="name">ATC</span></label>
+        <label class="fader" data-layer="pa" style="--c:#fab387"><span class="val lcd"></span><input type="range" min="0" max="10" step="0.5" aria-label="PA"><span class="name">PA</span></label>
+      </div>
     </div>
   </section>
+
+  <section class="window" id="shuffle">
+    <header class="titlebar"><span>Shuffle</span><button class="btn roll" data-window="shuffle" aria-label="Roll up Shuffle">▲</button></header>
+    <div class="body">
+      <div class="filters field">
+        <div class="group"><span class="name">Playlists</span><div class="chips" id="playlists"></div></div>
+        <div class="group"><span class="name">Tempo</span><div class="chips" id="tempos"></div></div>
+        <div class="group"><span class="name">Rated</span><div class="chips" id="rated"></div></div>
+      </div>
+    </div>
+  </section>
+
   <footer class="status" id="version"></footer>
-</main>
+</div>
 <script src="radio.js"></script>
 </body>
 </html>

@@ -56,7 +56,12 @@ class RadioPlugin : Plugin() {
         }, ContextCompat.getMainExecutor(context))
     }
 
+    // the screen up (the short buffer and the spectrum) only while the app is in front and the phone awake
+    override fun handleOnResume() = radio.setShowing(true)
+    override fun handleOnPause() = radio.setShowing(false)
+
     override fun handleOnDestroy() {
+        radio.setShowing(false)
         radio.removeListener(onRadio)
         controller?.removeListener(listener)
         future?.let { MediaController.releaseFuture(it) }
@@ -151,7 +156,10 @@ class RadioPlugin : Plugin() {
         }
     }
 
-    /** A layer's volume: layer "music", "rain", "noise", "atc", "pa", "fan" or "hvac", level 0 to 10. */
+    /**
+     * A layer's volume: layer "music", "rain", "noise", "atc", "pa", "fan" or "hvac", level 0 to 10. A moving fader
+     * sends these a frame apart, so it answers with nothing.
+     */
     @PluginMethod
     fun setLevel(call: PluginCall) {
         val layer = when (call.getString("layer")) { "music" -> Engine.MUSIC; "rain" -> Engine.RAIN; "noise" -> Engine.NOISE; "atc" -> Engine.ATC; "pa" -> Engine.PA; "fan" -> Engine.FAN; "hvac" -> Engine.HVAC; else -> -1 }
@@ -159,8 +167,23 @@ class RadioPlugin : Plugin() {
         if (layer < 0 || level == null) { call.reject("Unknown layer or level"); return }
         main.post {
             radio.setLevel(layer, level)
-            call.resolve(state())
+            call.resolve()
         }
+    }
+
+    /**
+     * The player's display, once a frame while it shows: the spectrum's bars (0 to 255, as many as asked, up to 64)
+     * and the song's position and length in seconds.
+     */
+    @PluginMethod
+    fun getDisplay(call: PluginCall) {
+        val n = (call.getInt("bars") ?: 20).coerceIn(1, 64)
+        val bars = radio.spectrum(n)
+        call.resolve(JSObject().apply {
+            put("bars", JSArray().apply { bars.forEach { put(it.toInt() and 0xff) } })
+            put("pos", radio.songPos())
+            put("dur", radio.songDur())
+        })
     }
 
     /** The Stats panel's numbers since it was first opened or last reset (Stats). */
