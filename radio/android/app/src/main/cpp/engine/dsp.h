@@ -113,44 +113,4 @@ struct Rng {
     double in(double lo, double hi) { return lo + (*this)() * (hi - lo); }
 };
 
-// A stream read at `rate` of its frames a frame (below 1: slowed, as Vapor's rain), between frames in a straight
-// line. fill(buf, n) adds the stream's next n stereo frames to buf, which comes zeroed.
-class Slowed {
-public:
-    // room for reads of up to n frames (not on the audio thread, unless it must grow)
-    void reserve(int n) { if ((int) buf_.size() < 2 * (n + 4)) buf_.resize(2 * (n + 4)); }
-    template <class Fill>
-    void read(Fill fill, float* out, int n, double rate) {
-        if (rate == 1 && have_ == 0) {   // at speed, with nothing held: straight through
-            std::memset(out, 0, sizeof(float) * 2 * n);
-            fill(out, n);
-            return;
-        }
-        const int need = (int) (phase_ + (n - 1) * rate) + 2;
-        if (need > have_) {
-            std::memset(buf_.data() + 2 * have_, 0, sizeof(float) * 2 * (need - have_));
-            fill(buf_.data() + 2 * have_, need - have_);
-            have_ = need;
-        }
-        const float* b = buf_.data();
-        for (int i = 0; i < n; i++) {
-            const double p = phase_ + i * rate;
-            const int k = (int) p;
-            const float f = (float) (p - k);
-            out[2 * i] = b[2 * k] + (b[2 * k + 2] - b[2 * k]) * f;
-            out[2 * i + 1] = b[2 * k + 1] + (b[2 * k + 3] - b[2 * k + 1]) * f;
-        }
-        const double next = phase_ + n * rate;
-        const int drop = std::min((int) next, have_);
-        std::memmove(buf_.data(), buf_.data() + 2 * drop, sizeof(float) * 2 * (have_ - drop));
-        have_ -= drop;
-        phase_ = next - drop;
-    }
-
-private:
-    std::vector<float> buf_;
-    int have_ = 0;
-    double phase_ = 0;
-};
-
 }  // namespace mc

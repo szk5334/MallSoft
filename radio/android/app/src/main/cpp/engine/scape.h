@@ -1,8 +1,7 @@
 // The soundscapes (the game's data/scapes.js, core/sound.js and core/room.js): how the music is played. Each is a
 // chain of stages (narrowing toward mono, filters, a drive, the tape's warble) and a room, played live here sample by
 // sample: the room is the game's feedback delay network itself, fed the music, where the game convolves with that
-// network's echo of a click. The rain is placed in each too (RainPlace): it comes from outside, so it gets what the
-// walls let through and, where there is one, the room's echo.
+// network's echo of a click.
 #pragma once
 #include <algorithm>
 #include <cmath>
@@ -199,79 +198,10 @@ private:
     int64_t ringFrames_ = 0;
 };
 
-// Where the rain sits in a soundscape. It's outside: the walls let only some of it through (a fourth-order Butterworth
-// low-pass, a high-pass in the Lobby, near mono in Forecast), the rooms add their echo of it, and Vapor's rain falls
-// slowed with its music. Each is brought back to the dry rain's level.
-struct RainSpec {
-    const char* id;
-    double lp, lpOrder, hp, mono, rate, roomDb, gainDb;   // lp and hp in Hz (0: none); roomDb 0: no echo
-};
-constexpr RainSpec kRainPlaces[] = {
-    {"clean", 9000, 2, 0, 0, 1, 0, 0},
-    {"mall", 2500, 4, 0, 0, 1, -8, -2.2},
-    {"forecast", 1200, 4, 0, 0.85, 1, 0, 1.4},
-    {"lobby", 3000, 4, 150, 0, 1, -11, 5},
-    {"vapor", 6000, 4, 0, 0, 0.85, -7, -1.6},
-};
-
-// One Butterworth section at Q (Web Audio's RBJ form, Q linear)
-inline void butterSection(Biquad& q, bool high, double hz, double Q) {
-    double w0 = 2 * kPi * std::fmin(hz, kRate / 2) / kRate, c = std::cos(w0), alpha = std::sin(w0) / (2 * Q), a0 = 1 + alpha;
-    if (high) { q.b0 = (1 + c) / 2; q.b1 = -(1 + c); } else { q.b0 = (1 - c) / 2; q.b1 = 1 - c; }
-    q.b2 = q.b0;
-    q.b0 /= a0; q.b1 /= a0; q.b2 /= a0; q.a1 = -2 * c / a0; q.a2 = (1 - alpha) / a0;
-}
-
-class RainPlace {
-public:
-    RainPlace(const std::string& id, const RoomSpec* room) {
-        for (auto& P : kRainPlaces) if (id == P.id) { spec_ = P; known_ = true; }
-        if (!known_) return;
-        if (spec_.lp > 0) {
-            // a fourth order is two sections at Q 0.541 and 1.307; a second order is one at √½
-            if (spec_.lpOrder >= 4) { for (int e = 0; e < 2; e++) { butterSection(lp_[0][e], false, spec_.lp, 0.5411961); butterSection(lp_[1][e], false, spec_.lp, 1.3065630); } nLp_ = 2; }
-            else { for (int e = 0; e < 2; e++) butterSection(lp_[0][e], false, spec_.lp, std::sqrt(0.5)); nLp_ = 1; }
-        }
-        if (spec_.hp > 0) { for (int e = 0; e < 2; e++) butterSection(hp_[e], true, spec_.hp, std::sqrt(0.5)); }
-        if (room && spec_.roomDb != 0) { room_.reset(new Room(*room)); roomGain_ = (float) std::pow(10.0, spec_.roomDb / 20); }
-        gain_ = (float) std::pow(10.0, spec_.gainDb / 20);
-    }
-    // how fast the rain falls here (1: as made)
-    double rate() const { return known_ ? spec_.rate : 1; }
-    int64_t ringFrames() const { return room_ ? room_->ringFrames() : 0; }
-
-    // the rain, n frames in place; in and out may be the same
-    inline void run(const float* in, float* out, int n) {
-        if (!known_) { if (out != in) std::copy(in, in + 2 * n, out); return; }
-        const float h = (float) (spec_.mono / 2), k = 1 - h;
-        for (int i = 0; i < n; i++) {
-            float l = in[2 * i], r = in[2 * i + 1];
-            for (int s = 0; s < nLp_; s++) { l = lp_[s][0].run(l); r = lp_[s][1].run(r); }
-            if (spec_.hp > 0) { l = hp_[0].run(l); r = hp_[1].run(r); }
-            if (h > 0) { float L = k * l + h * r, R = h * l + k * r; l = L; r = R; }
-            if (room_) { float rl, rr; room_->run(0.5f * (l + r), rl, rr); l += rl * roomGain_; r += rr * roomGain_; }
-            out[2 * i] = l * gain_; out[2 * i + 1] = r * gain_;
-        }
-    }
-    // its echo ringing out once the rain is placed elsewhere: n frames added to out
-    inline void ringOut(float* out, int n) {
-        if (!room_) return;
-        for (int i = 0; i < n; i++) { float rl, rr; room_->run(0, rl, rr); out[2 * i] += rl * roomGain_ * gain_; out[2 * i + 1] += rr * roomGain_ * gain_; }
-    }
-
-private:
-    RainSpec spec_{};
-    bool known_ = false;
-    Biquad lp_[2][2], hp_[2];
-    int nLp_ = 0;
-    std::unique_ptr<Room> room_;
-    float roomGain_ = 0, gain_ = 1;
-};
-
 // One soundscape, playing: its stages, then straight on and into its room, both through its gain.
 class ScapeChain {
 public:
-    explicit ScapeChain(const ScapeSpec& S) : S_(S), rain_(S.id, S.hasRoom ? &S.room : nullptr) {
+    explicit ScapeChain(const ScapeSpec& S) : S_(S) {
         for (auto& st : S.chain) {
             Proc p; p.st = st;
             if (st.kind == Stage::Hp || st.kind == Stage::Lp) for (auto& q : p.q) q.set(st.kind == Stage::Hp, st.a);
@@ -296,9 +226,8 @@ public:
         if (S.hasRoom) { room_.reset(new Room(S.room)); roomGain_ = (float) std::pow(10.0, S.roomDb / 20); }
     }
     const ScapeSpec& spec() const { return S_; }
-    // how long it rings on once its input stops (the music's room or the rain's, whichever is longer)
-    int64_t ringFrames() const { return std::max<int64_t>(room_ ? room_->ringFrames() : 0, rain_.ringFrames()); }
-    RainPlace& rain() { return rain_; }
+    // how long its room rings on once its input stops
+    int64_t ringFrames() const { return room_ ? room_->ringFrames() : 0; }
 
     inline void run(float& l, float& r) {
         for (auto& p : procs_) {
@@ -361,7 +290,6 @@ private:
         return c[k] + (c[k + 1] - c[k]) * (v - k);
     }
     ScapeSpec S_;
-    RainPlace rain_;
     std::vector<Proc> procs_;
     std::unique_ptr<Room> room_;
     float roomGain_ = 0;

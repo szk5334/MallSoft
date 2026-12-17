@@ -4,9 +4,8 @@ what it models: the biquads against scipy's Butterworth, the noise and the rng a
 node), the panner and the crossfade against the Web Audio spec, the soundscapes (each room against the game's roomIR,
 each whole chain against a model of the game's Web Audio graph), ATC and the PA (against the game's own code, its Web
 Audio parts rendered in Chromium, on the same draws; and their schedule), the made rain (its level and spectrum against
-the design's; its placement in each soundscape against a model, and its slowing), the fan beds (their loudness against
-Noise, their spectra against the clips picked, their loops), and the whole mix (song handovers, Rain, Noise, pausing)
-on real files. Ends with the render's CPU cost.
+the design's), the fan beds (their loudness against Noise, their spectra against the clips picked, their loops), and
+the whole mix (song handovers, Rain, Noise, pausing) on real files. Ends with the render's CPU cost.
 
     python3 radio/engine-tests/run.py      (needs cmake, a C++17 compiler, ffmpeg, node, Playwright's Chromium, numpy, scipy)
 """
@@ -219,12 +218,12 @@ def main():
         check(f'soundscape {S["id"]}', e < -80, ('exact' if e < -300 else f'{e:.1f} dB') + ' from the model of the game\'s graph')
         print(f'  {S["id"]:9s} {100 * cpu:.3f}%')
 
-    # the made rain: as loud as the game's storm bed was (−28.9 LUFS × MUS_VOL, which is −43.8 LUFS: about −44.7 dBFS
-    # RMS for its spectrum), within 1 dB; its octave bands, against 1 kHz, within 2 dB of the design's v6 render
-    # (docs/mallcore-rain-thunder-design.md)
-    want = {125: 5.6, 250: 2.7, 500: 0.4, 1000: 0.0, 2000: 1.2, 4000: -1.9}
+    # the made rain: as loud as the game's storm bed was (−28.9 LUFS × MUS_VOL, which is −43.8 LUFS: about −43.9 dBFS
+    # RMS for its spectrum), within 1 dB; its octave bands, against 1 kHz, within 2 dB of the design's triangle-drift
+    # render over four minutes, long enough for each corner to have led (docs/mallcore-rain-thunder-design.md)
+    want = {125: 5.0, 250: 2.9, 500: 1.4, 1000: 0.0, 2000: -1.5, 4000: -6.0}
     for mmh in (8,):
-        cpu = float(run('rain', 60, mmh, os.path.join(tmp, 'rain.f32')))
+        cpu = float(run('rain', 240, mmh, os.path.join(tmp, 'rain.f32')))
         r = f32(os.path.join(tmp, 'rain.f32')).reshape(-1, 2)
         ok = bool(np.isfinite(r).all())
         lvl = db(float(np.sqrt(np.mean(r ** 2))), 1.0)
@@ -233,41 +232,9 @@ def main():
         got = {c: band(c) - band(1000) for c in want}
         off = max(abs(got[c] - want[c]) for c in want)
         name = f'{mmh} mm/h'
-        check(f'rain {name}: level', ok and abs(lvl + 44.7) <= 1, f'{lvl:.1f} dBFS RMS')
+        check(f'rain {name}: level', ok and abs(lvl + 43.9) <= 1, f'{lvl:.1f} dBFS RMS')
         check(f'rain {name}: spectrum', off <= 2, 'octaves ' + ' '.join(f'{got[c]:+.1f}' for c in want) + f' (off by {off:.1f} dB at most)')
         print(f'  rain {name}: {100 * cpu:.3f}% of a core')
-
-    # the rain placed in each soundscape (the placements Seth chose from clips, Dec 17): through its walls (Butterworth,
-    # scipy's), near mono in Forecast, its room's echo (the game's roomIR), back to the dry rain's level
-    PLACE = {'clean': (9000, 2, 0, 0, 0, 0), 'mall': (2500, 4, 0, 0, -8, -2.2), 'forecast': (1200, 4, 0, 0.85, 0, 1.4),
-             'lobby': (3000, 4, 150, 0, -11, 5), 'vapor': (6000, 4, 0, 0, -7, -1.6)}
-    rain = f32(os.path.join(tmp, 'rain.f32')).reshape(-1, 2)[:10 * FS].astype(np.float64)
-    rain.astype(np.float32).tofile(os.path.join(tmp, 'rain10.f32'))
-    print('rain placement cost, share of one core here:')
-    for sid, (lp, order, hp, mono, room_db, gain_db) in PLACE.items():
-        rate, cpu = map(float, run('place', stxt, sid, os.path.join(tmp, 'rain10.f32'), os.path.join(tmp, 'placed.f32')).split())
-        got = f32(os.path.join(tmp, 'placed.f32')).reshape(-1, 2)
-        y = signal.sosfilt(signal.butter(order, lp, 'low', fs=FS, output='sos'), rain, axis=0)
-        if hp: y = signal.sosfilt(signal.butter(2, hp, 'high', fs=FS, output='sos'), y, axis=0)
-        if mono: y = np.stack([(1 - mono / 2) * y[:, 0] + mono / 2 * y[:, 1], mono / 2 * y[:, 0] + (1 - mono / 2) * y[:, 1]], 1)
-        if room_db:
-            m = 0.5 * (y[:, 0] + y[:, 1])
-            y = y + np.stack([signal.fftconvolve(m, irs[sid][c])[:len(m)] for c in (0, 1)], 1) * 10 ** (room_db / 20)
-        want = y * 10 ** (gain_db / 20)
-        e = db(float(np.sqrt(np.mean((got - want) ** 2))), float(np.sqrt(np.mean(want ** 2))))
-        lvl = db(float(np.sqrt(np.mean(want[FS:] ** 2))), float(np.sqrt(np.mean(rain[FS:] ** 2))))
-        check(f'rain in {sid}', e < -80 and rate == (0.85 if sid == 'vapor' else 1) and abs(lvl) < 1,
-              f'{e:.1f} dB from the model, {lvl:+.1f} dB against the dry rain, speed {rate:g}')
-        print(f'  {sid:9s} {100 * cpu:.3f}%')
-    # Vapor's slowed rain: read in uneven pieces, it's the stream between its frames in a straight line
-    x = np.random.default_rng(3).standard_normal((2 * FS, 2)).astype(np.float32)
-    x.tofile(os.path.join(tmp, 'x2.f32'))
-    run('slowed', 0.85, os.path.join(tmp, 'x2.f32'), os.path.join(tmp, 'slow.f32'))
-    got = f32(os.path.join(tmp, 'slow.f32')).reshape(-1, 2)
-    p = np.arange(len(got)) * 0.85
-    want = np.stack([np.interp(p, np.arange(len(x)), x[:, c].astype(np.float64)) for c in (0, 1)], 1)
-    e = float(np.max(np.abs(got - want)))
-    check('rain slowed', len(got) > FS and e < 1e-5, f'{len(got)} frames, largest difference {e:g}')
 
     # ATC and the PA against the game's own code (game.mjs: mallsort/src/view/atc.js and pa.js, the Web Audio parts in
     # Chromium), on the same draws: a transmission before its radio chain and the PA's phone line exactly; a whole

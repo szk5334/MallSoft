@@ -1,14 +1,19 @@
-// Made rain: steady rain around the listener, made as it plays, so it never repeats and needs no recording.
+// Made rain: rain around the listener, made as it plays, so it never repeats and needs no recording. It plays beside
+// the soundscape, as Noise and the fans do.
 //
 // The model (docs/mallcore-rain-thunder-design.md):
-// - Ten rain patches from 6 m (20 ft) to 34 m away, each a Poisson stream of drop impacts. Drop sizes follow
-//   Marshall-Palmer for the rain rate; each impact is a template for its surface (hard ground, leaves, grass) and size,
-//   louder with the drop's kinetic energy. No bubbles: rain on land is impacts.
-// - The far field: eight sectors of warm noise 40 m out. The sum of thousands of distant drops is noise, so it is made
-//   as noise: brown below 1 kHz, pink above, dulled by the air and the trees on the way.
-// - Four objects moving around the listener: two solid ones that cast a shadow (Maekawa, highs lost first) and reflect,
-//   and two porous ones, like a canopy, that only shade a little.
-// - The nearest three patches orbit, in opposite directions.
+// - Three corners in a triangle around the listener (front left, front right, behind), each its own sound of rain:
+//   soft (rounded drops, an eased top), airy (little low body, the top kept, fewer drops) and hush (shaped like the
+//   HVAC up top, half the drops). Each corner is three rain patches from 6 m (20 ft) to 28 m away and three sectors of
+//   its far field, 40 m out. Over minutes the corners slide up and down, one leading, then another.
+// - A patch is a Poisson stream of drop impacts. Drop sizes follow Marshall-Palmer for the rain rate; each impact is a
+//   template for its surface (hard ground, leaves, grass) and size, louder with the drop's kinetic energy. No bubbles:
+//   rain on land is impacts.
+// - The far field: the sum of thousands of distant drops is noise, so it is made as noise: brown below 1 kHz, pink
+//   above, dulled by the air and the trees on the way.
+// - Behind it all, much quieter, distant rain on every side that ties the corners together.
+// - Three objects wander between the corners and the center, shading (Maekawa, highs lost first) and reflecting the
+//   corners as they pass; three reflective patches orbit the center.
 // - Swells: the rate rises by about a quarter every 10 to 30 s, more on one side.
 // - The wind comes and goes on its own time. A gust builds over 10 to 40 s, holds a while, and dies away a third to
 //   two thirds slower than it came (rise and lapse times are lognormal, lapses the longer); calm spells between run
@@ -38,7 +43,7 @@ public:
 
     static constexpr int kTpl = 512;              // an impact's length, frames
     static constexpr int kCtl = 64;               // frames between geometry updates
-    static constexpr int kPatches = 10, kSectors = 8, kSrc = kPatches + kSectors, kObjs = 4;
+    static constexpr int kCorners = 3, kPatches = 9, kSectors = 9, kSrc = kPatches + kSectors, kObjs = 6;
 
 private:
     // a slow random wave: three sines with random speeds below hz, about unit size
@@ -52,9 +57,9 @@ private:
         }
     };
     struct Src {
-        double r0 = 0, az0 = 0, speed = 0, fol = 0;  // where it sits (m, radians), how fast it orbits (m/s, ± a side)
-        bool orbits = false, hiss = false;
-        Wave wobble, drift;
+        double r0 = 0, az0 = 0, fol = 0;            // where it sits (m, radians), metres of foliage on the way
+        bool hiss = false;
+        int corner = 0;
         double x = 0, y = 0;
         // the patch's rain, and its mix of surfaces
         float rate = 0, mix[3] = {0, 0, 0};
@@ -72,7 +77,7 @@ private:
     };
     struct Obj {
         bool solid = false;
-        double w = 1, cap = 18, rho = 0.6, r0 = 5, speed = 1, az0 = 0;
+        double w = 1, cap = 18, rho = 0.6, r0 = 5, speed = 1, az0 = 0, reach = 0.175;   // reach: how far in and out it wanders
         Wave wobble, drift;
         double x = 0, y = 0;
     };
@@ -117,6 +122,14 @@ private:
     int dripLeft_ = 0;
     float dripPan_[2] = {0.7f, 0.7f}, dripLp_ = 0;
     Biquad hp_[2];
+    // each corner's sound (its drops' low-pass, then two filters on the whole) and its level (from → to over a step)
+    struct Corner { Biquad drops[2], a[2], b[2]; bool lp = false, two = false; float dropGain = 1, gain = 1; } cn_[kCorners];
+    Wave lean_[kCorners];
+    float lean0_[kCorners] = {1, 1, 1}, lean1_[kCorners] = {1, 1, 1};
+    // the quiet rain behind it all: each ear its own far field, eased at the top
+    Src bg_[2];
+    Biquad bgSh_[2];
+    float bgG_[2] = {0, 0};
 };
 
 }  // namespace mc

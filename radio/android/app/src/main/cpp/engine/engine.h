@@ -165,7 +165,7 @@ private:
 
     // Rain: made by the worker the first time it's wanted
     std::unique_ptr<Rain> rain_;
-    Slowed rainSlow_;   // the rain read at its soundscape's speed
+    Biquad rainLp_[2];   // the 9 kHz roll-off Noise and the music play through
     std::atomic<bool> rainReady_{false};
 
     // ATC and the PA: a voice each, playing one exchange or announcement made whole by the loader; the worker's timing
