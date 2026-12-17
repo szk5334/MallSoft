@@ -3,9 +3,9 @@ package com.mallsoft.radio
 import android.content.res.AssetManager
 
 /**
- * The native sound engine (src/main/cpp): the music, Rain, Noise, ATC and PA mixed on Android's audio thread. It plays the
- * songs it's sent, in order, and calls back from its own threads when one starts, when it has room for another and
- * when one couldn't be opened.
+ * The native sound engine (src/main/cpp): the music, Rain, Noise, ATC, the PA and the fans mixed on Android's audio
+ * thread. It plays the songs it's sent, in order, and calls back from its own threads when one starts, when it has room
+ * for another and when one couldn't be opened.
  */
 class Engine(assets: AssetManager, seed: Int, private val listener: Listener) {
     interface Listener {
@@ -73,6 +73,8 @@ class Engine(assets: AssetManager, seed: Int, private val listener: Listener) {
         const val NOISE = 2
         const val ATC = 3
         const val PA = 4
+        const val FAN = 5
+        const val HVAC = 6
         init { System.loadLibrary("radioengine") }
     }
 }

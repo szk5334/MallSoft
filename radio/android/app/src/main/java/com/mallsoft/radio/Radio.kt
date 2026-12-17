@@ -228,8 +228,8 @@ class Radio private constructor(context: Context) {
         const val MUSIC_BASE = "https://szk5334.github.io/MallSoft/mallsort/music/"
         /** The ATC and PA clips, which ship in the app. */
         const val SPEECH_BASE = "asset:///music/"
-        private val KEYS = arrayOf("music", "rain", "noise", "atc", "pa")
-        private val DEFAULTS = floatArrayOf(5f, 0f, 0f, 3f, 3f)
+        private val KEYS = arrayOf("music", "rain", "noise", "atc", "pa", "fan", "hvac")
+        private val DEFAULTS = floatArrayOf(5f, 0f, 0f, 3f, 3f, 0f, 0f)
         private val NEAR = ln(1.06) / ln(2.0)
         private val TEMPOS = listOf(Choice("slow", "Slow"), Choice("mid", "Mid"), Choice("up", "Upbeat"))
         private val RATES = listOf(Choice("up", "Liked"), Choice("none", "Undecided"), Choice("down", "Disliked"))

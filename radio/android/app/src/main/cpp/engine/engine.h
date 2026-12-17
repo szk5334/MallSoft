@@ -1,5 +1,5 @@
-// The radio's sound engine: the music, Rain and Noise mixed in one audio callback, the way the game's Web Audio
-// graph mixes them (Rain is the radio's own: made rain, rain.h).
+// The radio's sound engine: the music, Rain, Noise and the fan beds mixed in one audio callback, the way the game's
+// Web Audio graph mixes them (Rain and the fans are the radio's own: made rain, rain.h; the beds, beds.h).
 //
 // Three kinds of thread meet here:
 // - the audio callback (render): mixes whatever voices are playing; never blocks, never allocates;
@@ -22,6 +22,7 @@
 #include <tuple>
 #include <vector>
 
+#include "beds.h"
 #include "dsp.h"
 #include "rain.h"
 #include "ring.h"
@@ -39,7 +40,7 @@ enum Event {
 };
 using EventSink = std::function<void(int event, const std::string& id)>;
 
-enum Layer { kMusic = 0, kRain = 1, kNoise = 2, kAtc = 3, kPa = 4, kLayers = 5 };
+enum Layer { kMusic = 0, kRain = 1, kNoise = 2, kAtc = 3, kPa = 4, kFan = 5, kHvac = 6, kLayers = 7 };
 
 struct Voice {
     enum State { Idle, Loading, Ready, Playing, Done };
@@ -190,6 +191,15 @@ private:
     std::atomic<bool> nzReady_{false};
     int64_t nzPos_[2] = {0, 0};
     Env nzFade_;
+
+    // Box Fan and HVAC: each ear's loop, made by the worker the first time it's wanted; the HVAC's slow swell
+    struct BedLoops {
+        std::vector<float> ear[2];
+        std::atomic<bool> ready{false};
+        int64_t pos[2] = {0, 0};
+    } beds_[kBeds];
+    Breath breath_;
+    float breathGain_ = 1;
 
     // the worker's
     int musicStartedSeen_ = 0;

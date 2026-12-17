@@ -76,6 +76,8 @@ class RadioPlugin : Plugin() {
             put("noise", radio.level(Engine.NOISE).toDouble())
             put("atc", radio.level(Engine.ATC).toDouble())
             put("pa", radio.level(Engine.PA).toDouble())
+            put("fan", radio.level(Engine.FAN).toDouble())
+            put("hvac", radio.level(Engine.HVAC).toDouble())
             put("rating", song?.let { radio.rating(it.id) } ?: "none")
             put("playlists", chips(radio.playlists))
             put("tempos", chips(radio.tempos))
@@ -149,10 +151,10 @@ class RadioPlugin : Plugin() {
         }
     }
 
-    /** A layer's volume: layer "music", "rain", "noise", "atc" or "pa", level 0 to 10. */
+    /** A layer's volume: layer "music", "rain", "noise", "atc", "pa", "fan" or "hvac", level 0 to 10. */
     @PluginMethod
     fun setLevel(call: PluginCall) {
-        val layer = when (call.getString("layer")) { "music" -> Engine.MUSIC; "rain" -> Engine.RAIN; "noise" -> Engine.NOISE; "atc" -> Engine.ATC; "pa" -> Engine.PA; else -> -1 }
+        val layer = when (call.getString("layer")) { "music" -> Engine.MUSIC; "rain" -> Engine.RAIN; "noise" -> Engine.NOISE; "atc" -> Engine.ATC; "pa" -> Engine.PA; "fan" -> Engine.FAN; "hvac" -> Engine.HVAC; else -> -1 }
         val level = call.getFloat("level")
         if (layer < 0 || level == null) { call.reject("Unknown layer or level"); return }
         main.post {
