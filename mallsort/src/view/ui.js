@@ -6,10 +6,10 @@ function replay(el, cls) {
   el.classList.add(cls);
 }
 const ovOpen = () => !$('#ov').classList.contains('hidden');
-function ov(html) { if (MPL.open) mpLeave(); disarm(); $('#ovc').className = 'card'; $('#ovc').innerHTML = html; $('#ov').classList.remove('hidden'); wake(); }
+function ov(html) { if (MPL.open) mpLeave(); if (RM.open) rmLeave(); disarm(); $('#ovc').className = 'card'; $('#ovc').innerHTML = html; $('#ov').classList.remove('hidden'); wake(); }
 // menuUp: the card showing came from ☰ (the menu, or a card it opened), so ☰ shuts it
 let menuUp = false;
-const hideOv = () => { if (MPL.open) mpLeave(); $('#ov').classList.add('hidden'); menuUp = false; };
+const hideOv = () => { if (MPL.open) mpLeave(); if (RM.open) rmLeave(); $('#ov').classList.add('hidden'); menuUp = false; };
 function closeOv() { hideOv(); wake(); }
 // a wrong tap shakes what was tapped
 const shake = el => replay(el, 'shk');

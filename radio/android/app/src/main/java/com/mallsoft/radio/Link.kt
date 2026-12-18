@@ -18,9 +18,10 @@ import java.util.Base64
  * talks to while the radio's service runs. One game at a time; a newer one takes the place of the last.
  *
  * The game says hello (with whether the radio pauses when the player leaves it), then "here" while it's in front
- * (again every 2 s) and "away" when it goes out of sight (toRadio when its media button opens the radio's screen); it can also pause, play and skip. The radio sends it a
- * state message on every change: playing, the song, whether the game started this playback, and whether a play
- * from the game still works without a tap (Android lets a paused radio come back from the background only for a
+ * (again every 2 s) and "away" when it goes out of sight (toRadio when its media button opens the radio's screen).
+ * It can also play, pause, skip, go back, seek, thumb the song, set the music's volume, and ask where the song is.
+ * The radio sends it a state message on every change: playing, the song, its thumb, the music's volume, whether
+ * the game started this playback, and whether a play from the game still works without a tap (Android lets a paused radio come back from the background only for a
  * while after the pause).
  *
  * Who started the playback decides whether leaving the game pauses it: only a play from the game (its media button,
@@ -139,6 +140,11 @@ object Link {
             "play" -> if (!radio.playing && canResume()) { radio.gameStart = true; play?.invoke() }
             "pause" -> pause?.invoke()
             "next" -> radio.next()
+            "back" -> radio.back()
+            "seek" -> radio.seek(m.optDouble("sec", 0.0))
+            "rate" -> radio.current?.let { radio.rate(it.id, m.optInt("value")); send() }
+            "music" -> { radio.setLevel(Engine.MUSIC, m.optDouble("level", 5.0).toFloat().coerceIn(0f, 10f)); send(); changed() }
+            "pos" -> client?.send(JSONObject().put("t", "pos").put("pos", radio.songPos()).put("dur", radio.songDur()).toString())
         }
     }
 
@@ -152,6 +158,8 @@ object Link {
             put("playing", radio.playing)
             put("title", s?.title ?: "")
             put("artist", s?.list ?: "")
+            put("rating", s?.let { radio.rating(it.id) } ?: "none")
+            put("music", radio.level(Engine.MUSIC).toDouble())
             put("byGame", radio.byGame)
             put("canPlay", canResume())
             put("leftPause", leftPause && !radio.playing)

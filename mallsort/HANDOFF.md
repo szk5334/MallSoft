@@ -214,6 +214,9 @@ main/hooks.js        window.__wh for the tests and tools; touching it wakes the 
   return. Sends hello {pauseOnLeave}, here (every 2 s in front), away {toRadio}, pauseOnLeave, play, pause, next; gets
   state {playing, title, artist, byGame, canPlay, leftPause}. The radio's side is `radio/.../Link.kt`, which decides
   pauses and lets only the game's own website (and localhost:8765) connect.
+- **The remote** (`rmOpen`, once linked): ☰ → MallCore Radio shows the radio in the Media Player's window: song, a
+  scrubber (seeks on release; position asked every 1 s while open), 👍 ⏮ ⏯ ⏭ 👎, a Music slider (the radio's own Music
+  fader, 0–10 by halves) and Open MallCore Radio.
 - **`RADIO.on`** (the radio has played since the link opened) keeps the game's music, Storm, ATC, PA and Noise quiet
   (their `on` checks); the link closing brings them back.
 
