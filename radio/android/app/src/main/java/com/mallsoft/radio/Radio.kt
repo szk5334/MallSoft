@@ -63,6 +63,10 @@ class Radio private constructor(context: Context) {
     val upcoming: Song? get() = cued.firstOrNull()?.let { byId[it] }
     var playing = false
         private set
+    /** The playback playing (or last played) was started by MallSort, so leaving the game may pause it (Link). */
+    var byGame = false
+    /** The next play comes from MallSort. */
+    var gameStart = false
     private val levels = FloatArray(KEYS.size)
     /** The soundscapes the music can play through (the game's), and the one it does. */
     val scapes: List<Scape>

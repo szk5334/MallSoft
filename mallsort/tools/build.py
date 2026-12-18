@@ -25,7 +25,7 @@ view/ui.js view/tiles.js view/look.js view/icons.js
 rules/floor.js rules/state.js rules/box.js rules/market.js rules/orders.js rules/day.js rules/lines.js rules/seasons.js rules/museum.js
 rules/powerups.js rules/store.js rules/charges.js rules/fixtures.js rules/marks.js rules/moves.js rules/tidy.js rules/relayout.js rules/hint.js
 robots/robots.js robots/clunk.js robots/clink.js robots/clank.js robots/beacons.js robots/path.js
-view/layout.js view/input.js view/wide.js view/panel.js view/fx.js view/bar.js view/feel.js view/music.js view/atc.js view/pa.js view/confetti.js view/floor.js view/bots.js view/cards.js
+view/layout.js view/input.js view/wide.js view/panel.js view/fx.js view/bar.js view/feel.js view/music.js view/atc.js view/pa.js view/radio.js view/confetti.js view/floor.js view/bots.js view/cards.js
 view/store.js view/gif.js view/album.js view/photo.js view/player.js view/warm.js
 main/app.js main/loop.js main/start.js main/hooks.js
 '''.split()

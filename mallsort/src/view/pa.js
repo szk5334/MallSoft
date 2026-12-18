@@ -145,7 +145,7 @@ let PAV = volReadF('stockroom.vpa', 3), PAG = null;
 const PA_R = rng(Date.now() >>> 0);
 const PA = { bag: [], timer: 0, at: 0, src: [], end: 0, n: 0, dec: {}, g: atcRng(PA_R), pre: null };
 const paSrc = c => FILE ? null : `music/pa/${String(c).padStart(3, '0')}.webm`;
-const paOn = () => PAV > 0 && !!paSrc(1) && !MPL.hold && (!document.hidden || MPL.open);
+const paOn = () => PAV > 0 && !!paSrc(1) && !MPL.hold && !RADIO.on && (!document.hidden || MPL.open);
 function paBus() {
   if (!PAG && AC) { PAG = AC.createGain(); PAG.gain.value = volLevel(PAG, PAV) * PA_VOL; PAG.connect(AC.destination); }
   return PAG;
