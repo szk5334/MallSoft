@@ -86,6 +86,7 @@ view/music.js        the music (the songs of the playlists that are on, shuffled
                      (a rain bed and thunder claps, shuffled) and Noise (made live)
 view/atc.js          ATC: air-traffic chatter, clean clips put on a VHF radio live (tools/atc/atc.py's chain, ported)
 view/pa.js           the PA: the store's announcements, clean clips put through its paging system live
+view/radio.js        MallCore Radio on Android: ☰ → MallCore Radio, the link on ws://127.0.0.1:47807, Options' two radio switches
 view/confetti.js     the confetti canvas
 view/floor.js        drawing the floor in layers (below); the moving canvas cleared only where it drew (MVB)
 view/bots.js         drawing the robots on their canvas (LOOK: drawn when how they look changes) and Clank in the box
@@ -203,6 +204,18 @@ main/hooks.js        window.__wh for the tests and tools; touching it wakes the 
   `cache.put` into `mallsort-music`; `navigator.storage.persist()` first; three failures stop it), `dlStop`, `dlCheck`
   (how many are left, about how many MB), `dlShow` (Options' `#dlRow`). Shown only where `standalone()` (or `DL.force`,
   for the tests). tests/music.py keeps all 435 and plays four from the copy offline.
+
+## MallCore Radio (☰ → MallCore Radio, Android only)
+- **The button** takes the Media Player's place on Android (`radioPhone()`; never in the single file). It opens
+  `intent://open#Intent;scheme=mallcoreradio;package=com.mallsoft.radio;end`; still in front after 2.5 s → the "Get
+  MallCore Radio" card (the latest radio release). Options: Radio on start (`stockroom.radiolaunch`, the first tap opens
+  `mallcoreradio://play`, the radio's invisible starter) and Pause radio when I leave (`stockroom.radiopause`, on).
+- **The link** (`RADIO`): connects only once the button has been used (`stockroom.radioseen`), at start and on every
+  return. Sends hello {pauseOnLeave}, here (every 2 s in front), away {toRadio}, pauseOnLeave, play, pause, next; gets
+  state {playing, title, artist, byGame, canPlay, leftPause}. The radio's side is `radio/.../Link.kt`, which decides
+  pauses and lets only the game's own website (and localhost:8765) connect.
+- **`RADIO.on`** (the radio has played since the link opened) keeps the game's music, Storm, ATC, PA and Noise quiet
+  (their `on` checks); the link closing brings them back.
 
 ## The Media Player (☰ → Media Player)
 - **Full screen** (`mpBar`, `body.mpopen`): the top bar keeps only ☰ and `#mpTitle`; `#ov` fills under it (`--hudh`).
