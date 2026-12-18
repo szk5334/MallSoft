@@ -109,7 +109,7 @@ $('back').addEventListener('click', () => { Radio.back().then(show, () => {}); }
 $('up').addEventListener('click', () => { Radio.rate(rating === 'up' ? 0 : 1).then(show, () => {}); });
 $('down').addEventListener('click', () => { Radio.rate(rating === 'down' ? 0 : -1).then(show, () => {}); });
 
-// Playlists, Tempo and Rated: a chip for each, pressed in with a ✓ while it's on; the last one on stays on
+// Playlists, Tempo and Rated: a chip for each, pressed in while it's on; the last one on stays on
 function chips(f, list) {
   const row = $(f);
   let bs = row.querySelectorAll('.chip');
@@ -124,7 +124,7 @@ function chips(f, list) {
     bs = row.querySelectorAll('.chip');
   }
   list.forEach((c, i) => {
-    bs[i].textContent = (c.on ? '✓ ' : '') + c.name;
+    bs[i].textContent = c.name;
     bs[i].setAttribute('aria-pressed', String(!!c.on));
   });
 }
@@ -170,12 +170,11 @@ for (const b of $('scape').querySelectorAll('.step')) {
   });
 }
 
-// Mix and Shuffle roll up to their title bars, from their own ▲ or the player's toggles, and stay as they were left
+// Mix and Shuffle roll up to their title bars at a tap on the bar, and stay as they were left
 function roll(id, open) {
   $(id).classList.toggle('rolled', !open);
   $(id).querySelector('.roll').textContent = open ? '▲' : '▼';
   $(id).querySelector('.roll').setAttribute('aria-label', (open ? 'Roll up ' : 'Open ') + (id === 'mix' ? 'Mix' : 'Shuffle'));
-  for (const b of document.querySelectorAll(`.toggles [data-window="${id}"]`)) b.setAttribute('aria-pressed', String(open));
   try { localStorage.setItem('radio.' + id, open ? 'open' : 'rolled'); } catch (e) {}
 }
 for (const id of ['mix', 'shuffle']) {

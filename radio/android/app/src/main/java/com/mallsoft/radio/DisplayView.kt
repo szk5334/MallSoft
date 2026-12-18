@@ -196,26 +196,27 @@ class DisplayView(context: Context, private val radio: Radio) : SurfaceView(cont
         }
     }
 
-    // the page's layout in CSS pixels, inside the display's bevel: 10 px padding, a 56 px row of time and bars, the 34 px title, the 24 px tags,
-    // 8 px apart
+    // the page's layout in CSS pixels, inside the display's bevel: 8 px padding top and bottom and 10 px at the sides, a 44 px
+    // row of time and bars, the 28 px title, the 18 px tags, 4 px apart
     private fun render(c: Canvas) {
         val s = scale
         val w = width.toFloat()
         c.drawColor(LCD)
         val pad = 10 * s
+        val padY = 8 * s
         // the time
         paint.color = GREEN
-        paint.textSize = 32 * s
+        paint.textSize = 24 * s
         val glyph = if (tags.playing) "▶" else if (tags.hasSong) "❚❚" else "■"
-        val row1Base = pad + 50 * s
+        val row1Base = padY + 40 * s
         c.drawText(glyph, pad, row1Base, paint)
-        val gw = paint.measureText(glyph) + 8 * s
-        paint.textSize = 64 * s
+        val gw = paint.measureText(glyph) + 6 * s
+        paint.textSize = 48 * s
         c.drawText(timeText, pad + gw, row1Base, paint)
         val timeEnd = pad + gw + paint.measureText(timeText)
         // the bars, right of the time: up to 200 px wide
         val sw = min(200 * s, w - pad - (timeEnd + 12 * s))
-        if (sw > 40 * s) barsBox.set((w - pad - sw).toInt(), pad.toInt(), (w - pad).toInt() + 1, (pad + 56 * s).toInt() + 1)
+        if (sw > 40 * s) barsBox.set((w - pad - sw).toInt(), padY.toInt(), (w - pad).toInt() + 1, (padY + 44 * s).toInt() + 1)
         else barsBox.setEmpty()
         if (barsBox != placedBox) {
             placedBox = Rect(barsBox)
@@ -223,13 +224,13 @@ class DisplayView(context: Context, private val radio: Radio) : SurfaceView(cont
             post { placeBars() }
         }
         // the title: still when it fits, else stepping left a character at a time, round and round
-        paint.textSize = 32 * s
+        paint.textSize = 26 * s
         paint.color = MAUVE
-        val row2Top = pad + 56 * s + 8 * s
-        val row2Base = row2Top + 27 * s
+        val row2Top = padY + 44 * s + 4 * s
+        val row2Base = row2Top + 22 * s
         val room = w - 2 * pad
         c.save()
-        c.clipRect(pad, row2Top, w - pad, row2Top + 34 * s)
+        c.clipRect(pad, row2Top, w - pad, row2Top + 28 * s)
         if (paint.measureText(title) <= room) {
             titleLoop = ""
             c.drawText(title, pad, row2Base, paint)
@@ -246,14 +247,14 @@ class DisplayView(context: Context, private val radio: Radio) : SurfaceView(cont
         }
         c.restore()
         // the tags
-        paint.textSize = 24 * s
-        val row3Base = row2Top + 34 * s + 8 * s + 20 * s
+        paint.textSize = 18 * s
+        val row3Base = row2Top + 28 * s + 4 * s + 15 * s
         var x = pad
         fun tag(text: String, color: Int) {
             if (text.isEmpty()) return
             paint.color = color
             c.drawText(text, x, row3Base, paint)
-            x += paint.measureText(text) + 16 * s
+            x += paint.measureText(text) + 12 * s
         }
         tag(tags.scape, GREEN)
         tag("RAIN", if (tags.rain) BLUE else DIM)

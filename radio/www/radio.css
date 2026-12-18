@@ -1,5 +1,5 @@
 /* Windows 95 chrome in Catppuccin Mocha, sized for touch and low vision: the player as a stack of windows, the way a
-   classic desktop music player docks its main window, equalizer and playlist. */
+   classic desktop music player docks its main window, equalizer and playlist, all on one screen with no scrolling. */
 @font-face{font-family:'Pixel Operator Mono';src:url(fonts/PixelOperatorMono.ttf) format('truetype');font-display:block}
 :root{
   --title:#11111b;--ttxt:#cdd6f4;--face:#313244;--sh:#181825;--hi:#585b70;--dk:#11111b;--lt:#45475a;--btxt:#cdd6f4;
@@ -8,87 +8,89 @@
   --down:inset -1px -1px var(--hi),inset 1px 1px var(--dk),inset -2px -2px var(--lt),inset 2px 2px var(--sh);
   --field:inset -1px -1px var(--hi),inset 1px 1px var(--sh),inset -2px -2px var(--lt),inset 2px 2px var(--dk);
   --window:inset -1px -1px var(--dk),inset 1px 1px var(--lt),inset -2px -2px var(--sh),inset 2px 2px var(--hi);
+  /* MallSort's title bar stripes, worked out for 22 px at 112° */
+  --stripes:linear-gradient(112deg,transparent 0 15.4px,#f38ba8 15.4px 24.4px,#fab387 24.4px 33.4px,#f9e2af 33.4px 42.4px,
+    #a6e3a1 42.4px 51.4px,#89b4fa 51.4px 60.4px,#cba6f7 60.4px 69.4px,transparent 69.4px);
 }
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{margin:0;min-height:100%;background:#181825;color:var(--btxt);font:18px/1.3 system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
 body{display:flex;justify-content:center;
-  padding:max(10px,env(safe-area-inset-top)) 10px max(10px,env(safe-area-inset-bottom))}
+  padding:max(6px,env(safe-area-inset-top)) 6px max(6px,env(safe-area-inset-bottom))}
 .lcd{font-family:'Pixel Operator Mono',ui-monospace,monospace;font-weight:400}
-.stack{width:100%;max-width:440px;display:flex;flex-direction:column;gap:10px}
-.window{background:var(--face);box-shadow:var(--window);padding:4px;display:flex;flex-direction:column}
-/* the player stays pinned at the top while Mix and Shuffle scroll under it */
-#player{position:sticky;top:max(10px,env(safe-area-inset-top));z-index:1}
+.stack{width:100%;max-width:440px;display:flex;flex-direction:column;gap:6px}
+.window{background:var(--face);box-shadow:var(--window);padding:3px;display:flex;flex-direction:column}
 /* drawn natively over its box */
 .native-display .display>*{visibility:hidden}
-.titlebar{background:var(--title);color:var(--ttxt);font-weight:700;font-size:19px;min-height:40px;padding-left:10px;
-  display:flex;align-items:center;justify-content:space-between}
-.clock{font-size:24px;color:var(--sub);padding-right:10px}
-.body{display:flex;flex-direction:column;gap:10px;padding:10px}
+/* MallSort's 22 px title bar, ending in its stripes; a window's roll button sits over the stripes' end, painted with them */
+.titlebar{position:relative;background:var(--title) no-repeat right/66px 22px;background-image:var(--stripes);color:var(--ttxt);
+  font-weight:700;font-size:13px;height:22px;padding:0 72px 0 5px;display:flex;align-items:center;justify-content:space-between}
+.titlebar[data-window]{cursor:pointer}
+.clock{font-size:16px;color:var(--sub)}
+.body{display:flex;flex-direction:column;gap:6px;padding:6px 3px 3px}
 .window.rolled>.body{display:none}
 .field{background:var(--win);color:var(--wtxt);box-shadow:var(--field);padding:12px}
-.btn{font:inherit;color:var(--btxt);background:var(--face);border:0;box-shadow:var(--up);min-height:52px;padding:0 16px;font-weight:700}
+.btn{font:inherit;color:var(--btxt);background:var(--face);border:0;box-shadow:var(--up);min-height:44px;padding:0 16px;font-weight:700}
 .btn:active:not(:disabled),.btn[aria-pressed="true"]{box-shadow:var(--down)}
 .btn:disabled{color:var(--hi)}
 .btn:focus-visible,input:focus-visible{outline:2px dotted var(--btxt);outline-offset:-6px}
 .row{display:flex;gap:6px}
-.status{padding:6px 10px;font-size:15px;color:var(--sub);background:var(--face);box-shadow:var(--field)}
+.status{padding:0 8px;font-size:13px;line-height:18px;color:var(--sub)}
 
 /* the display: elapsed time, spectrum, the scrolling title and the lit tags */
-.display{background:var(--lcd);box-shadow:var(--field);padding:12px;display:flex;flex-direction:column;gap:8px;overflow:hidden}
+.display{background:var(--lcd);box-shadow:var(--field);padding:8px 10px;display:flex;flex-direction:column;gap:4px;overflow:hidden}
 .readout{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
-.time{display:flex;align-items:baseline;gap:8px;color:var(--accent);font-size:64px;line-height:.8;font-variant-numeric:tabular-nums}
-.glyph{font-size:32px}
-.spectrum{flex:1;min-width:100px;max-width:200px;height:56px}
-.marquee{font-size:32px;line-height:34px;height:34px;color:var(--hl);overflow:hidden;white-space:nowrap}
+.time{display:flex;align-items:baseline;gap:8px;color:var(--accent);font-size:48px;line-height:.8;font-variant-numeric:tabular-nums}
+.glyph{font-size:24px}
+.spectrum{flex:1;min-width:100px;max-width:200px;height:44px}
+.marquee{font-size:26px;line-height:28px;height:28px;color:var(--hl);overflow:hidden;white-space:nowrap}
 .marquee span{display:inline-block}
 .marquee span{white-space:pre}
-.tags{display:flex;gap:16px;font-size:24px;line-height:1;color:var(--dim)}
+.tags{display:flex;gap:12px;font-size:18px;line-height:1;color:var(--dim)}
 .tags .on{color:var(--accent)}
 #tag-rain.on{color:#89b4fa}
 .tags .list{margin-left:auto;color:var(--sub)}
-.scrub{-webkit-appearance:none;appearance:none;width:100%;height:44px;margin:0;background:transparent;touch-action:none}
+.scrub{-webkit-appearance:none;appearance:none;width:100%;height:34px;margin:0;background:transparent;touch-action:none}
 .scrub::-webkit-slider-runnable-track{height:16px;background:var(--lcd);box-shadow:var(--field);padding:3px;background-clip:content-box;
   background-image:linear-gradient(to right,var(--hl) var(--fill,0%),transparent var(--fill,0%))}
-.scrub::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:30px;height:40px;margin-top:-15px;
+.scrub::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:28px;height:32px;margin-top:-11px;
   background:var(--face);box-shadow:var(--up),inset 0 -6px 0 -3px var(--hl)}
 .scrub:active::-webkit-slider-thumb{box-shadow:var(--down),inset 0 -6px 0 -3px var(--hl)}
 .scrub:disabled::-webkit-slider-thumb{visibility:hidden}
 
-/* transport and the window toggles */
-.ctl .btn{flex:1;min-height:76px;padding:0;display:grid;place-items:center}
+/* transport */
+.ctl .btn{flex:1;min-height:54px;padding:0;display:grid;place-items:center}
 .ctl .play{flex:1.4;color:var(--accent)}
-.ctl .ic{width:30px;height:30px;fill:currentColor}
-.ctl .play .ic{width:40px;height:40px}
+.ctl .ic{width:26px;height:26px;fill:currentColor}
+.ctl .play .ic{width:34px;height:34px}
 #up[aria-pressed="true"]{color:var(--accent);background:var(--win)}
 #down[aria-pressed="true"]{color:var(--bad);background:var(--win)}
-.toggles .btn{flex:1;font-size:18px}
-.toggles .btn[aria-pressed="true"]{color:var(--accent);background:var(--win)}
-.roll{min-height:36px;width:44px;margin:2px;padding:0;font-size:16px}
-.rolled .roll{box-shadow:var(--up)}
+.titlebar .roll{position:absolute;right:0;top:0;width:30px;height:22px;min-height:0;padding:0;font-size:10px;color:var(--title);
+  background:var(--stripes) no-repeat -36px 0/66px 22px;text-shadow:0 1px rgba(255,255,255,.35)}
+.titlebar .roll:active{box-shadow:var(--down)}
 
 /* Mix: the soundscape as presets over a bank of faders */
-.pick{display:grid;grid-template-columns:auto 56px 1fr 56px;align-items:center;gap:8px}
-.pick .name{font-size:19px;font-weight:700;margin-right:4px}
-.pick .val{background:var(--lcd);box-shadow:var(--field);min-height:52px;display:grid;place-items:center;font-size:32px;color:var(--accent)}
-.faders{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;padding:10px 2px 8px}
-.fader{display:flex;flex-direction:column;align-items:center;gap:6px}
-.fader .val{font-size:32px;line-height:1;color:var(--c);font-variant-numeric:tabular-nums}
-.fader .name{font-size:15px;font-weight:700;text-align:center;line-height:1.1;min-height:34px}
-.fader input{-webkit-appearance:none;appearance:none;writing-mode:vertical-lr;direction:rtl;width:44px;height:190px;margin:0;
+.pick{display:grid;grid-template-columns:auto 48px 1fr 48px;align-items:center;gap:6px}
+.pick .name{font-size:15px;font-weight:700;margin-right:4px}
+.pick .val{background:var(--lcd);box-shadow:var(--field);min-height:44px;display:grid;place-items:center;font-size:26px;color:var(--accent)}
+.faders{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;padding:6px 2px 4px}
+.fader{display:flex;flex-direction:column;align-items:center;gap:3px}
+.fader .val{font-size:22px;line-height:1;color:var(--c);font-variant-numeric:tabular-nums}
+.fader .name{font-size:12px;font-weight:700;text-align:center;line-height:1.1;white-space:nowrap}
+.fader input{-webkit-appearance:none;appearance:none;writing-mode:vertical-lr;direction:rtl;width:44px;height:104px;margin:0;
   background:transparent;touch-action:none}
 .fader input::-webkit-slider-runnable-track{width:10px;background:var(--lcd);box-shadow:var(--field);
   background-image:linear-gradient(to top,var(--c) var(--fill,0%),transparent var(--fill,0%));background-clip:content-box;padding:2px}
-.fader input::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:40px;height:26px;margin-left:-15px;
+.fader input::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:40px;height:22px;margin-left:-15px;
   background:var(--face);box-shadow:var(--up),inset 0 -6px 0 -3px var(--c)}
 .fader input:active::-webkit-slider-thumb{box-shadow:var(--down),inset 0 -6px 0 -3px var(--c)}
 
 /* Shuffle */
-.filters{display:flex;flex-direction:column;gap:12px}
-.group{display:flex;flex-direction:column;gap:8px}
-.group .name{font-size:19px;font-weight:700}
-.chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.chip{font-size:18px;padding:0 12px}
+.filters{display:flex;flex-direction:column;gap:6px;padding:6px}
+.group{display:flex;align-items:center;gap:6px}
+.group .name{width:62px;flex:none;font-size:13px;font-weight:700}
+.chips{flex:1;display:flex;gap:4px}
+.chip{flex:1;min-width:0;min-height:40px;padding:0 2px;font-size:14px;white-space:nowrap;overflow:hidden}
 .chip[aria-pressed="true"]{background:var(--win);color:var(--accent)}
 
 .stats{display:flex;flex-direction:column;gap:12px}

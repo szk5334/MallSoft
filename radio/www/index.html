@@ -28,17 +28,12 @@
         <button id="next" class="btn" disabled aria-label="Next"></button>
         <button id="down" class="btn thumb" disabled aria-pressed="false" aria-label="Thumbs down"></button>
       </div>
-      <div class="row toggles">
-        <button class="btn" data-window="mix" aria-pressed="true">Mix</button>
-        <button class="btn" data-window="shuffle" aria-pressed="true">Shuffle</button>
-        <button class="btn" disabled>Alarm</button>
-      </div>
       <button id="update" class="btn" hidden></button>
     </section>
   </main>
 
   <section class="window" id="mix">
-    <header class="titlebar"><span>Mix</span><button class="btn roll" data-window="mix" aria-label="Roll up Mix">▲</button></header>
+    <header class="titlebar" data-window="mix"><span>Mix</span><button class="btn roll" aria-label="Roll up Mix">▲</button></header>
     <div class="body">
       <div class="pick" id="scape"><span class="name">Sound</span><button class="btn step" data-d="-1" aria-label="Previous soundscape">◀</button><span class="val lcd"></span><button class="btn step" data-d="1" aria-label="Next soundscape">▶</button></div>
       <div class="faders field">
@@ -54,7 +49,7 @@
   </section>
 
   <section class="window" id="shuffle">
-    <header class="titlebar"><span>Shuffle</span><button class="btn roll" data-window="shuffle" aria-label="Roll up Shuffle">▲</button></header>
+    <header class="titlebar" data-window="shuffle"><span>Shuffle</span><button class="btn roll" aria-label="Roll up Shuffle">▲</button></header>
     <div class="body">
       <div class="filters field">
         <div class="group"><span class="name">Playlists</span><div class="chips" id="playlists"></div></div>
