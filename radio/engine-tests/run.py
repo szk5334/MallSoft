@@ -193,6 +193,7 @@ def main():
     stxt = os.path.join(tmp, 'scapes.txt')
     open(stxt, 'w').write(data['scapeText'])
     SC = json.loads(node(open(os.path.join(GAME, 'src', 'data', 'scapes.js')).read() + '\nprocess.stdout.write(JSON.stringify(SCAPES));'))
+    SC = [S for S in SC if S['id'] in {x['id'] for x in data['scapes']}]   # the ones the radio offers
     # the soundscapes the radio plays its own way (tools/radio-data.mjs RADIO_SCAPES)
     RADIO_OWN, cur = set(), None
     for line in data['scapeText'].splitlines():

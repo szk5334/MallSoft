@@ -18,6 +18,9 @@ const TIER = { s: 'slow', m: 'mid', u: 'up' };
 // speakers (cpp/engine/worn.h), its room fed by the speakers, at the loudness of the game's Mall.
 const RADIO_SCAPES = { mall: { chain: [['oldtape'], ['cones']], roomDb: -10.24, gain: 1.122 } };
 for (const S of SCAPES) Object.assign(S, RADIO_SCAPES[S.id] || {});
+// the game's soundscapes the radio leaves out
+const RADIO_SKIP = new Set(['lobby']);
+SCAPES.splice(0, SCAPES.length, ...SCAPES.filter(S => !RADIO_SKIP.has(S.id)));
 
 const songs = [];
 for (const p of PLAYLISTS) {
