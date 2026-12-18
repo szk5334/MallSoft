@@ -193,6 +193,16 @@ def main():
     stxt = os.path.join(tmp, 'scapes.txt')
     open(stxt, 'w').write(data['scapeText'])
     SC = json.loads(node(open(os.path.join(GAME, 'src', 'data', 'scapes.js')).read() + '\nprocess.stdout.write(JSON.stringify(SCAPES));'))
+    # the soundscapes the radio plays its own way (tools/radio-data.mjs RADIO_SCAPES)
+    RADIO_OWN, cur = set(), None
+    for line in data['scapeText'].splitlines():
+        k = line.split()[0] if line.strip() else ''
+        if k == 'scape': cur = line.split()[1]
+        elif k in ('oldtape', 'cones'): RADIO_OWN.add(cur)
+    def bs1770(x):   # integrated loudness, K-weighted and ungated, of a mono signal
+        y = signal.lfilter([1.53512485958697, -2.69169618940638, 1.19839281085285], [1, -1.69065929318241, 0.73248077421585], x)
+        y = signal.lfilter([1, -2, 1], [1, -1.99004745483398, 0.99007225036621], y)
+        return -0.691 + 10 * math.log10(np.mean(y ** 2))
     roomir = js_fn(os.path.join(GAME, 'src', 'core', 'room.js'), 'roomIR')
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', os.path.join(GAME, 'music/doppler/01.webm'), '-ss', '30', '-t', '4',
                     '-f', 'f32le', '-ac', '2', '-ar', str(FS), os.path.join(tmp, 'song.f32')], check=True)
@@ -214,8 +224,18 @@ def main():
         cpu = float(run('scape', stxt, S['id'], os.path.join(tmp, 'song.f32'), os.path.join(tmp, 'scaped.f32')).split()[1])
         got = f32(os.path.join(tmp, 'scaped.f32')).reshape(-1, 2)
         want = scape_model(S, song, ir)
-        e = db(float(np.sqrt(np.mean((got - want) ** 2))), float(np.sqrt(np.mean(want ** 2))))
-        check(f'soundscape {S["id"]}', e < -80, ('exact' if e < -300 else f'{e:.1f} dB') + ' from the model of the game\'s graph')
+        if S['id'] in RADIO_OWN:
+            # the radio's own (Mall: the worn tape on the ceiling cones): as loud as the game's, within 1 LU (its gain is
+            # the mean over eight songs of the four playlists), and as dull as the cones make it, over 4 kHz at least
+            # 20 dB under the whole
+            lg, lw = bs1770(got.mean(1)), bs1770(want.mean(1))
+            p = np.abs(np.fft.rfft(got.mean(1))) ** 2
+            hi = 10 * math.log10(p[np.fft.rfftfreq(len(got), 1 / FS) >= 4000].sum() / p.sum())
+            check(f'soundscape {S["id"]} (the radio\'s own)', abs(lg - lw) < 1 and hi < -20,
+                  f'{lg - lw:+.2f} LU from the game\'s, over 4 kHz {hi:.1f} dB')
+        else:
+            e = db(float(np.sqrt(np.mean((got - want) ** 2))), float(np.sqrt(np.mean(want ** 2))))
+            check(f'soundscape {S["id"]}', e < -80, ('exact' if e < -300 else f'{e:.1f} dB') + ' from the model of the game\'s graph')
         print(f'  {S["id"]:9s} {100 * cpu:.3f}%')
 
     # the made rain: as loud as the game's storm bed was (−28.9 LUFS × MUS_VOL, which is −43.8 LUFS: about −43.9 dBFS
