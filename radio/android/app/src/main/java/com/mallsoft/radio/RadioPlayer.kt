@@ -53,7 +53,11 @@ class RadioPlayer(private val radio: Radio, private val focus: Focus) : SimpleBa
             .build()
 
     override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
-        if (playWhenReady) { if (focus.request()) radio.play() } else { radio.pause(); focus.release() }
+        if (playWhenReady) {
+            if (!radio.playing) radio.byGame = radio.gameStart
+            radio.gameStart = false
+            if (focus.request()) radio.play()
+        } else { radio.pause(); focus.release() }
         return Futures.immediateVoidFuture()
     }
 

@@ -71,13 +71,14 @@ function confirmCard(id, title, text, yes, yesL = 'Start over') {
 function showMenu() {
   menuUp = true;
   ov(`<h2>MallSort</h2><p>Rush ${G.rounds + 1} · ★ ${G.stars} to spend · ★ ${G.life} earned in all · ${G.served} customers served</p>
-    <div class="row" style="justify-content:flex-start"><button id="mRc">${ic('medal')} Records</button><button id="mA">${ic('album')} Album</button><button id="mPh">${ic('camera')} Photo</button><button id="mH">How to play</button><button id="mO">${ic('gear')} Options</button>${MP.src() ? `<button id="mMp">${ic('play')} Media Player</button>` : ''}${appButtons()}<button id="mN">Start my shop over</button></div>
+    <div class="row" style="justify-content:flex-start"><button id="mRc">${ic('medal')} Records</button><button id="mA">${ic('album')} Album</button><button id="mPh">${ic('camera')} Photo</button><button id="mH">How to play</button><button id="mO">${ic('gear')} Options</button>${radioPhone() ? `<button id="mRd">${ic('play')} MallCore Radio${radioNowHTML()}</button>` : MP.src() ? `<button id="mMp">${ic('play')} Media Player</button>` : ''}${appButtons()}<button id="mN">Start my shop over</button></div>
     <div class="row"><button class="big" id="mX">Back</button></div>`);
   const tap = (id, f) => { const el = $(id); if (el) el.onclick = f; };
   tap('#mX', closeOv);
   tap('#mH', () => { ov(helpText() + `<div class="row"><button class="big" id="hX">Back</button></div>`); $('#hX').onclick = closeOv; });
   tap('#mO', showOptions);
   tap('#mMp', mpOpen);
+  tap('#mRd', radioOpen);
   tap('#mRc', showRecords);
   tap('#mA', () => showAlbum());
   tap('#mPh', photoOpen);
@@ -137,6 +138,7 @@ function showOptions() {
     ${soundRows()}
     ${dlShown() ? `<div class="row dlrow" id="dlRow" style="justify-content:flex-start">${dlHTML()}</div>` : ''}
     <div class="row" style="justify-content:flex-start"><button id="mP">Color patterns: ${PATON ? 'on' : 'off'}</button><button id="mCf">Tap confetti: ${CONFETTI ? 'on' : 'off'}</button><button id="mTm">Timers: ${NOTIME ? 'off' : 'on'}</button></div>
+    ${radioPhone() ? `<div class="row" style="justify-content:flex-start"><button id="mRl">Radio on start: ${RADIO.launch ? 'on' : 'off'}</button><button id="mRp">Pause radio when I leave: ${RADIO.pauseOnLeave ? 'on' : 'off'}</button></div>` : ''}
     <div class="row"><button class="big" id="oX">Back</button></div>`);
   optTap('#oX', showMenu);
   optVol('vS', () => SNDV, setSfxVol, true);
@@ -145,6 +147,8 @@ function showOptions() {
   optTap('#mP', () => { PATON = !PATON; store.set('stockroom.pat', PATON ? '1' : '0'); repaint(); refresh(); showOptions(); });
   optTap('#mCf', () => { CONFETTI = !CONFETTI; store.set('stockroom.tapcf', CONFETTI ? '1' : '0'); showOptions(); });
   optTap('#mTm', () => { setTimers(!NOTIME); showOptions(); });
+  optTap('#mRl', () => { setRadioLaunch(!RADIO.launch); showOptions(); });
+  optTap('#mRp', () => { setRadioPause(!RADIO.pauseOnLeave); showOptions(); });
 }
 
 // ---------- the power-up card ----------

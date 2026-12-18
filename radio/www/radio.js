@@ -19,6 +19,7 @@ const Radio = {
   appInfo: () => cap.nativePromise('Radio', 'appInfo', {}),
   getStats: () => cap.nativePromise('Radio', 'getStats', {}),
   resetStats: () => cap.nativePromise('Radio', 'resetStats', {}),
+  backToGame: () => cap.nativePromise('Radio', 'backToGame', {}),
   openUrl: options => cap.nativePromise('Radio', 'openUrl', options),
   addListener: (event, fn) => cap.addListener('Radio', event, data => data && fn(data)),
 };
@@ -46,6 +47,7 @@ let song = { title: '', artist: '' };
 
 function show(s) {
   playing = !!s.playing;
+  $('toGame').hidden = !s.fromGame;
   document.body.classList.toggle('paused', !playing);
   $('glyph').textContent = playing ? '▶' : s.title ? '❚❚' : '■';
   if (s.title !== song.title || s.artist !== song.artist) { song = { title: s.title || '', artist: s.artist || '' }; marquee(); }
@@ -103,6 +105,7 @@ $('play').addEventListener('click', () => {
   (playing ? Radio.pause() : Radio.play()).then(show, () => {});
 });
 
+$('toGame').addEventListener('click', () => { Radio.backToGame().catch(() => {}); });
 $('next').addEventListener('click', () => { Radio.next().then(show, () => {}); });
 $('back').addEventListener('click', () => { Radio.back().then(show, () => {}); });
 // a thumb again clears it; up or down, never both

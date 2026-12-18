@@ -385,3 +385,5 @@ body.mpdim .mpmq span{animation-play-state:paused}
 .mpc-cream b{font:300 min(26vw,128px)/1 system-ui,-apple-system,"Segoe UI",sans-serif;color:#f3e7cf;letter-spacing:.02em;font-variant-numeric:tabular-nums}
 .mpc-cream small{color:#f3e7cf;opacity:.7}
 .dlrow{gap:10px;align-items:center;flex-wrap:wrap}.dlrow .omuted{margin:0;flex:1;min-width:12em}
+/* ☰ → MallCore Radio: the song the radio plays, on a line of its own under the button's name */
+#mRd .rnow{display:block;font-weight:400;font-size:12.5px;max-width:14em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

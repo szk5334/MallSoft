@@ -77,7 +77,9 @@ class RadioService : MediaSessionService() {
             Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        session = MediaSession.Builder(this, RadioPlayer(radio, focus)).setSessionActivity(open).build()
+        val player = RadioPlayer(radio, focus)
+        session = MediaSession.Builder(this, player).setSessionActivity(open).build()
+        Link.start(radio, { player.play() }, { player.pause() })
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
@@ -88,6 +90,7 @@ class RadioService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        Link.stop()
         radio.pause()
         focus.release()
         session?.run {

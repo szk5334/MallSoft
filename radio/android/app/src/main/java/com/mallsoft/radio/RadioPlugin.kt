@@ -46,26 +46,49 @@ class RadioPlugin : Plugin() {
 
     override fun load() {
         radio.addListener(onRadio)
+        Link.addListener(onRadio)
+        opened(activity.intent)
         val token = SessionToken(context, ComponentName(context, RadioService::class.java))
         val f = MediaController.Builder(context, token).buildAsync()
         future = f
         f.addListener({
             controller = f.get().also {
                 it.addListener(listener)
+                if (gamePlay) { gamePlay = false; if (!radio.playing) { radio.gameStart = true; it.play() } }
                 notifyListeners("state", state(), true)
             }
         }, ContextCompat.getMainExecutor(context))
     }
 
     // the screen up (the short buffer and the spectrum) only while the app is in front and the phone awake
-    override fun handleOnResume() = radio.setShowing(true)
-    override fun handleOnPause() = radio.setShowing(false)
+    override fun handleOnResume() { radio.setShowing(true); Link.screen(true) }
+    override fun handleOnPause() { radio.setShowing(false); Link.screen(false) }
 
+    /** A play the game asked for, once the controller is ready. */
+    private var gamePlay = false
+
+    override fun handleOnNewIntent(intent: Intent) {
+        super.handleOnNewIntent(intent)
+        opened(intent)
+    }
+
+    /**
+     * How the screen was opened: by MallSort's media button (mallcoreradio://open), which plays the radio if it isn't
+     * already and shows the way back to the game, or from the launcher.
+     */
+    private fun opened(intent: Intent?) {
+        val game = intent?.data?.let { it.scheme == "mallcoreradio" && it.host == "open" } == true
+        Link.openedByGame(game)
+        if (!game || radio.playing) return
+        val c = controller
+        if (c == null) gamePlay = true else main.post { radio.gameStart = true; c.play() }
+    }
     override fun handleOnDestroy() {
         radio.setShowing(false)
         display?.release()
         display = null
         radio.removeListener(onRadio)
+        Link.removeListener(onRadio)
         controller?.removeListener(listener)
         future?.let { MediaController.releaseFuture(it) }
         controller = null
@@ -86,6 +109,7 @@ class RadioPlugin : Plugin() {
             put("pa", radio.level(Engine.PA).toDouble())
             put("fan", radio.level(Engine.FAN).toDouble())
             put("hvac", radio.level(Engine.HVAC).toDouble())
+            put("fromGame", Link.fromGame)
             put("rating", song?.let { radio.rating(it.id) } ?: "none")
             put("playlists", chips(radio.playlists))
             put("tempos", chips(radio.tempos))
@@ -258,6 +282,15 @@ class RadioPlugin : Plugin() {
         main.post {
             radio.setScape(id)
             call.resolve(state())
+        }
+    }
+
+    /** ◄ MallSort: the radio's screen steps back, and the game it was opened from comes to the front as it was. */
+    @PluginMethod
+    fun backToGame(call: PluginCall) {
+        main.post {
+            activity.moveTaskToBack(true)
+            call.resolve()
         }
     }
 

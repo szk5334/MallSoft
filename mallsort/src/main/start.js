@@ -16,7 +16,7 @@ function init() {
     else if (G.phase === 'rush') { G.phase = 'stock'; G.phaseT = clockOr(5); }
     if (G.help) showHelp(); else if (G.phase === 'sum') showSummary(); else if (G.phase === 'rush') rushCard();
   } else newGame();
-  appStart();
+  appStart(); radioConnect();
   last = performance.now(); wake();
 }
 // back in a rush after the app was closed: the game waits under this card until you're ready
