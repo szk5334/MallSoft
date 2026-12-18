@@ -14,6 +14,13 @@ const PLAYLISTS = load('music.js', 'PLAYLISTS'), SCAPES = load('scapes.js', 'SCA
 const ATC = load('atc.js', '{ ATC_R, ATC_MIX, ATC_GAP, ATC_CLICK_GAP, ATC_WAIT, ATC_HET, ATC_LUFS, ATC_X }');
 const PA = load('pa.js', '{ PA_LIVE, PA_LUFS }');
 const TIER = { s: 'slow', m: 'mid', u: 'up' };
+// The radio's own soundscapes over the game's: Mall plays as a worn 70s background-music tape on the mall's ceiling
+// speakers (cpp/engine/worn.h), its room fed by the speakers, at the loudness of the game's Mall.
+const RADIO_SCAPES = { mall: { chain: [['oldtape'], ['cones']], roomDb: -10.24, gain: 1.122 } };
+for (const S of SCAPES) Object.assign(S, RADIO_SCAPES[S.id] || {});
+// the game's soundscapes the radio leaves out
+const RADIO_SKIP = new Set(['lobby']);
+SCAPES.splice(0, SCAPES.length, ...SCAPES.filter(S => !RADIO_SKIP.has(S.id)));
 
 const songs = [];
 for (const p of PLAYLISTS) {

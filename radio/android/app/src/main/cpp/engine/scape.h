@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "dsp.h"
+#include "worn.h"
 
 namespace mc {
 
@@ -29,7 +30,7 @@ struct RoomSpec {
 };
 
 struct Stage {
-    enum Kind { Mono, Hp, Lp, Peak, Drive, Tape } kind;
+    enum Kind { Mono, Hp, Lp, Peak, Drive, Tape, OldTape, Cones } kind;
     double a = 0, b = 0, c = 0;
     bool chorus = false;
     double ch[4] = {0, 0, 0, 0};          // chorus: delay s, swing s, Hz, dB
@@ -44,7 +45,8 @@ struct ScapeSpec {
 };
 
 // The soundscapes as tools/radio-data.mjs writes them, one line each: "scape id gain rate roomDb", its stages
-// ("mono k", "hp Hz", "lp Hz", "peak Hz dB Q", "drive d", "tape wow flutter [delay swing Hz dB]"), then "room rt pre
+// ("mono k", "hp Hz", "lp Hz", "peak Hz dB Q", "drive d", "tape wow flutter [delay swing Hz dB]", and the radio's own
+// "oldtape" and "cones", worn.h), then "room rt pre
 // scale apScale apG hf erLp erGain tail" and its "er delay gain side offset softer" lines.
 inline std::vector<ScapeSpec> parseScapes(const std::string& text) {
     std::vector<ScapeSpec> out;
@@ -63,6 +65,8 @@ inline std::vector<ScapeSpec> parseScapes(const std::string& text) {
         else if (k == "lp") { st.kind = Stage::Lp; ls >> st.a; }
         else if (k == "peak") { st.kind = Stage::Peak; ls >> st.a >> st.b >> st.c; }
         else if (k == "drive") { st.kind = Stage::Drive; ls >> st.a; }
+        else if (k == "oldtape") st.kind = Stage::OldTape;
+        else if (k == "cones") st.kind = Stage::Cones;
         else if (k == "tape") { st.kind = Stage::Tape; ls >> st.a >> st.b; st.chorus = (bool) (ls >> st.ch[0] >> st.ch[1] >> st.ch[2] >> st.ch[3]); }
         else if (k == "room") {
             RoomSpec& R = S.room; S.hasRoom = true;
@@ -221,6 +225,8 @@ public:
                     p.chorusGain = (float) std::pow(10.0, st.ch[3] / 20);
                 }
             }
+            if (st.kind == Stage::OldTape) { p.tape.reset(new OldTape); p.tape->init(kScapeLevel, 7); }
+            if (st.kind == Stage::Cones) { p.cones.reset(new Cones); p.cones->init(kScapeLevel); cones_ = true; }
             procs_.push_back(std::move(p));
         }
         if (S.hasRoom) { room_.reset(new Room(S.room)); roomGain_ = (float) std::pow(10.0, S.roomDb / 20); }
@@ -257,12 +263,19 @@ public:
                     if (++p.tick == kRate) { p.tick = 0; for (auto& s : p.sines) s.renorm(); p.chorusSine.renorm(); }
                     break;
                 }
+                case Stage::OldTape:
+                    l = r = p.tape->run(0.5f * (l + r));
+                    break;
+                case Stage::Cones:
+                    p.cones->run(0.5f * (l + r), l, r, roomIn_);
+                    break;
             }
         }
         float g = (float) S_.gain;
         if (room_) {
             float rl, rr;
-            room_->run(0.5f * (l + r), rl, rr);
+            // the room hears what plays into it: the ceiling cones' sum where there are cones
+            room_->run(cones_ ? roomIn_ : 0.5f * (l + r), rl, rr);
             l = (l + rl * roomGain_) * g; r = (r + rr * roomGain_) * g;
         } else {
             l *= g; r *= g;
@@ -279,6 +292,8 @@ private:
         Sine chorusSine;
         float chorusGain = 0;
         int tick = 0;
+        std::unique_ptr<OldTape> tape;
+        std::unique_ptr<Cones> cones;
     };
     // a WaveShaper's curve read at x (−1 to 1, held past either end), between points in a straight line
     static inline double shape(const std::vector<float>& c, double x) {
@@ -293,6 +308,8 @@ private:
     std::vector<Proc> procs_;
     std::unique_ptr<Room> room_;
     float roomGain_ = 0;
+    bool cones_ = false;
+    float roomIn_ = 0;
 };
 
 }  // namespace mc
