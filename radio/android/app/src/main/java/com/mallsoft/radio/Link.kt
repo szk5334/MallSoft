@@ -28,6 +28,9 @@ import java.util.Base64
  * position (it plays the same file from the same spot), and every [TAP_MS] the last 15 s of the ambience as one binary
  * message (16-bit stereo at 24 kHz), which it fades out if the radio stops.
  *
+ * While the game is played (in front, or its media button has the radio's screen up), it steers the music: the
+ * breathing swell is on, and each "here" carries its warmth (0 to 1). Otherwise the radio lets both ease away.
+ *
  * Who started the playback decides whether leaving the game pauses it: only a play from the game (its media button,
  * its launch on start, or a play over the link) does, and only with its pause option on. While the radio's own
  * screen is in front, it never pauses for the game; the radio's screen going away with the game not back within
@@ -63,6 +66,10 @@ object Link {
     private var pausedAt = 0L
     /** The radio is paused because the player left the game, so the game coming back plays it again. */
     private var leftPause = false
+    /** Away to the radio's own screen from the game's media button: the game still counts as played. */
+    private var toRadio = false
+    private var warmth = 0f
+    private fun steer() = radio.steer(client != null && (gameHere || toRadio), warmth)
     private val listeners = mutableListOf<() -> Unit>()
 
     val connected get() = client != null
@@ -121,6 +128,7 @@ object Link {
     /** The radio's screen in front or not. */
     fun screen(up: Boolean) {
         screenUp = up
+        if (!up && toRadio) { toRadio = false; steer() }
         main.removeCallbacks(leave)
         if (!up && !gameHere) main.postDelayed(leave, BACK_MS)
     }
@@ -128,6 +136,8 @@ object Link {
     private fun lost() {
         client = null
         gameHere = false
+        toRadio = false
+        steer()
         main.removeCallbacks(gone)
         main.removeCallbacks(leave)
         main.removeCallbacks(tap)
@@ -150,13 +160,19 @@ object Link {
         main.removeCallbacks(gone)
         main.postDelayed(gone, GONE_MS)
         when (m.optString("t")) {
-            "hello" -> { pauseOnLeave = m.optBoolean("pauseOnLeave", true); gameHere = true; send() }
-            "here" -> { gameHere = true; main.removeCallbacks(leave) }
+            "hello" -> { pauseOnLeave = m.optBoolean("pauseOnLeave", true); gameHere = true; steer(); send() }
+            "here" -> {
+                gameHere = true; toRadio = false; main.removeCallbacks(leave)
+                if (m.has("warmth")) warmth = m.optDouble("warmth", 0.0).toFloat()
+                steer()
+            }
             // away to the radio's own screen (the game's media button): the radio plays on until that screen goes too
             "away" -> {
                 gameHere = false
                 main.removeCallbacks(leave)
-                if (m.optBoolean("toRadio")) screenUp = true else main.postDelayed(leave, AWAY_MS)
+                toRadio = m.optBoolean("toRadio")
+                if (toRadio) screenUp = true else main.postDelayed(leave, AWAY_MS)
+                steer()
             }
             "pauseOnLeave" -> pauseOnLeave = m.optBoolean("on", true)
             "play" -> if (!radio.playing && canResume()) { radio.gameStart = true; play?.invoke() }

@@ -119,6 +119,13 @@ public:
     // any voice still loading, and how many exchanges (kAtc) or announcements (kPa) have started (for the tests)
     bool loading() const;
     int spoken(Layer layer) const { return (layer == kAtc ? atcS_ : paS_).started.load(); }
+    // MallSort steering the music while it's played (the game's relaxed engagement): on, the music breathes, a swell
+    // of kSwellDb every kBreathSecs that eases in over kSteerIn s; warmth (0 to 1, eased over a second) brightens it by
+    // up to kWarmDb above kWarmHz and brings in a soft pad of the song's key (root, fifth, octave, low in the third
+    // octave) that breathes with the swell. Off, the swell and warmth ease away over kSteerOut s.
+    static constexpr double kSwellDb = 1.2, kBreathSecs = 11, kSteerIn = 5, kSteerOut = 20, kWarmDb = 2.5, kWarmHz = 3000;
+    void steer(bool on, float warmth) { steerOn_ = on; warmth_ = std::fmin(1.f, std::fmax(0.f, warmth)); }
+    void setKey(int key);   // 0–11 major tonic, 12–23 minor tonic + 12, −1 none
     // The ambience (Rain, Noise and the fans at their volumes, before the pause fade) of the last kTapSecs, at half the
     // engine's rate, 16-bit stereo, oldest first: the copy MallSort fades out on its own if the radio stops while the
     // game plays. Returns the frames written (fewer until the engine has run that long).
@@ -173,6 +180,14 @@ private:
         std::atomic<int> last{-1};          // the one it started last
     } music_;
     std::atomic<double> songPos_{0}, songDur_{0};
+    // the steering: wanted (any thread) and where the callback has it
+    std::atomic<bool> steerOn_{false};
+    std::atomic<float> warmth_{0}, padHz_{0};
+    void steerMusic(float* m, int n, int64_t t0);
+    double depth_ = 0, warm_ = 0;
+    float hpX_[2] = {0, 0}, hpY_[2] = {0, 0};
+    double padPh_[3] = {0, 0, 0}, padNow_ = 0, padFade_ = 0;
+    Biquad padLp_;
     // the ambience's copy: a ring the audio callback writes at half rate (two frames averaged), read by ambienceTap
     std::vector<int16_t> tap_;
     std::atomic<int64_t> tapW_{0};

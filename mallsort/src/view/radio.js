@@ -16,14 +16,18 @@
 //   drops while the game is in front, the game plays that song on from the same spot (its own shuffle follows), and the
 //   ambience copy fades out over its 15 s. A drop found on coming back to the game (the link times out while the game
 //   is out of sight) has nothing fresh to carry on with, so the game's own music simply comes back.
+// - While the game is played it steers the radio's music: the radio's breathing swell is on, and the game's warmth
+//   (RADIO.warm, 0 to 1) rides each "here": steady play (a tap within RADIO_STEADY s) raises it over RADIO_RISE s, and
+//   after RADIO_IDLE s with no tap it eases back over RADIO_FALL s, so stopping and settling arrive together.
 // - ☰ → Options (Android): Radio on start (stockroom.radiolaunch, off to start): the first tap starts the radio
 //   without its screen (mallcoreradio://play). Pause radio when I leave (stockroom.radiopause, on to start).
 // - The radio pauses for a player who leaves only playback the game started; one the player started in the radio plays
 //   on. The game says hello, "here" every RADIO_BEAT ms while in front, and "away" as it goes out of sight; the radio
 //   decides. Coming back to a radio it paused plays it again (after a long while away, on the next tap).
 const RADIO_PORT = 47807, RADIO_BEAT = 2000, RADIO_DL = 'https://github.com/szk5334/MallSoft/releases/latest';
+const RADIO_STEADY = 3, RADIO_RISE = 40, RADIO_IDLE = 10, RADIO_FALL = 20;
 const RADIO_SEEN_KEY = 'stockroom.radioseen', RADIO_LAUNCH_KEY = 'stockroom.radiolaunch', RADIO_PAUSE_KEY = 'stockroom.radiopause';
-const RADIO = { ws: null, linked: false, on: false, playing: false, title: '', artist: '', rating: 'none', music: 5, song: '', pos: 0, posAt: 0, amb: null, away: false, wait: false, waitT: 0, leftPause: false, canPlay: false, toRadio: false,
+const RADIO = { ws: null, linked: false, on: false, playing: false, title: '', artist: '', rating: 'none', music: 5, song: '', pos: 0, posAt: 0, amb: null, away: false, wait: false, waitT: 0, warm: 0, tapAt: -1e9, warmAt: 0, leftPause: false, canPlay: false, toRadio: false,
   beat: 0, launched: false, tapPlay: false, seen: store.get(RADIO_SEEN_KEY) === '1',
   launch: store.get(RADIO_LAUNCH_KEY) === '1', pauseOnLeave: store.get(RADIO_PAUSE_KEY) !== '0' };
 // the game's own sound waits while the radio has it, and for a moment while a connect is under way (so a radio already
@@ -46,7 +50,14 @@ function radioConnect() {
     radioFall(); RADIO.playing = false; radioWaitDone();
   };
 }
-function radioBeat() { clearInterval(RADIO.beat); RADIO.beat = document.hidden ? 0 : setInterval(() => radioSend({ t: 'here' }), RADIO_BEAT); }
+function radioBeat() { clearInterval(RADIO.beat); RADIO.warmAt = performance.now(); RADIO.beat = document.hidden ? 0 : setInterval(() => radioSend({ t: 'here', warmth: radioWarmth() }), RADIO_BEAT); }
+// the warmth, brought up to now
+function radioWarmth() {
+  const now = performance.now(), dt = (now - RADIO.warmAt) / 1000, gap = (now - RADIO.tapAt) / 1000; RADIO.warmAt = now;
+  if (gap < RADIO_STEADY) RADIO.warm = Math.min(1, RADIO.warm + dt / RADIO_RISE);
+  else if (gap > RADIO_IDLE) RADIO.warm = Math.max(0, RADIO.warm - dt / RADIO_FALL);
+  return Math.round(RADIO.warm * 100) / 100;
+}
 function radioState(m) {
   if (m.song !== undefined) { RADIO.pos = +m.pos || 0; RADIO.posAt = performance.now(); if (m.song !== RADIO.song) { RADIO.song = m.song; radioWarm(); } }
   RADIO.playing = !!m.playing; RADIO.title = m.title || ''; RADIO.artist = m.artist || ''; RADIO.rating = m.rating || 'none'; RADIO.music = +m.music || 0; RADIO.leftPause = !!m.leftPause; RADIO.canPlay = !!m.canPlay;
@@ -109,7 +120,7 @@ function radioGet() {
 document.addEventListener('pointerdown', () => {
   if (!radioPhone() || !RADIO.seen) return;
   // the sound wakes with the first tap even while the radio has the music: the fallback plays through it
-  ensureAudio();
+  ensureAudio(); RADIO.tapAt = performance.now();
   const go = (RADIO.launch && !RADIO.launched && !RADIO.playing) || (RADIO.tapPlay && !RADIO.playing);
   RADIO.launched = true; RADIO.tapPlay = false;
   if (go) { location.href = radioIntent('play'); setTimeout(radioConnect, 1500); }

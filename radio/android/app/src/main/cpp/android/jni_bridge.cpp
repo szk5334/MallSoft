@@ -220,6 +220,8 @@ JNIEXPORT jbyteArray JNICALL Java_com_mallsoft_radio_Engine_nativeSpectrum(JNIEn
     env->SetByteArrayRegion(a, 0, n, reinterpret_cast<jbyte*>(v));
     return a;
 }
+JNIEXPORT void JNICALL Java_com_mallsoft_radio_Engine_nativeSetKey(JNIEnv*, jobject, jlong p, jint key) { host(p)->engine->setKey(key); }
+JNIEXPORT void JNICALL Java_com_mallsoft_radio_Engine_nativeSteer(JNIEnv*, jobject, jlong p, jboolean on, jfloat w) { host(p)->engine->steer(on, w); }
 // the ambience's copy (Engine::ambienceTap), interleaved 16-bit stereo at half the engine's rate
 JNIEXPORT jshortArray JNICALL Java_com_mallsoft_radio_Engine_nativeAmbience(JNIEnv* env, jobject, jlong p) {
     const int frames = Engine::kTapSecs * (kRate / 2);

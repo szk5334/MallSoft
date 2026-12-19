@@ -140,7 +140,32 @@ int main(int argc, char** argv) {
         }
         writeF32(argv[4], all);
         std::printf("%.6f\n", renderSecs / secs);
-    } else if (cmd == "cpu") {   // cpu dir secs layers [scapes.txt id]: render cost alone, for the layers given (m, r, n)
+    } else if (cmd == "steer") {   // steer dir secs on|off out.f32: the music alone, MallSort steering it (warmth 0) or not
+        std::string dir = argv[2];
+        double secs = std::atof(argv[3]);
+        Engine* E = nullptr;
+        int64_t frame = 0;
+        Engine engine([](const std::string& uri) { return std::unique_ptr<PcmSource>(new FileSource(uri)); },
+                      [&](int ev, const std::string&) { if (ev == kMusicNeeded) E->cueMusic("a", dir + "/a.f32", 1); }, 7);
+        E = &engine;
+        engine.setClock([&] { return frame / 48000.0; });
+        std::thread loader([&] { while (engine.load()) {} });
+        engine.cueMusic("a", dir + "/a.f32", 1);
+        engine.setLevel(kMusic, 5);
+        if (std::string(argv[4]) == "on") engine.steer(true, 0);
+        engine.play();
+        const int N = 960;
+        std::vector<float> out(2 * N), all;
+        for (int64_t b = 0; frame < secs * 48000; b++) {
+            if (b % 10 == 0) { engine.work(); while (engine.loading()) std::this_thread::sleep_for(std::chrono::milliseconds(1)); engine.work(); }
+            engine.render(out.data(), N);
+            all.insert(all.end(), out.begin(), out.end());
+            frame += N;
+        }
+        engine.stop();
+        loader.join();
+        writeF32(argv[5], all);
+    } else if (cmd == "cpu") {   // cpu dir secs layers [scapes.txt id]: render cost alone, for the layers given (m, r, n, f, h; s steered)
         std::string dir = argv[2], layers = argv[4];
         double secs = std::atof(argv[3]);
         Engine* E = nullptr;
@@ -161,6 +186,7 @@ int main(int argc, char** argv) {
         if (layers.find('n') != std::string::npos) engine.setLevel(kNoise, 5);
         if (layers.find('f') != std::string::npos) engine.setLevel(kFan, 5);
         if (layers.find('h') != std::string::npos) engine.setLevel(kHvac, 5);
+        if (layers.find('s') != std::string::npos) { engine.setKey(6); engine.steer(true, 1); }
         engine.play();
         const int N = 960;
         std::vector<float> out(2 * N);
