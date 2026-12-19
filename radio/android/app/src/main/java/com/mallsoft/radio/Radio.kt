@@ -20,7 +20,7 @@ import kotlin.math.min
  */
 class Radio private constructor(context: Context) {
     class Scape(val id: String, val name: String)
-    class Song(val id: String, val title: String, val list: String, val gain: Float, val bpm: Double, val tempo: String) {
+    class Song(val id: String, val title: String, val list: String, val gain: Float, val bpm: Double, val tempo: String, val key: Int) {
         val listId: String get() = id.substringBefore('/')
     }
     class Choice(val id: String, val name: String)
@@ -79,7 +79,7 @@ class Radio private constructor(context: Context) {
         val list = data.getJSONArray("songs")
         songs = (0 until list.length()).map {
             val s = list.getJSONObject(it)
-            Song(s.getString("id"), s.getString("title"), s.getString("list"), s.getDouble("gain").toFloat(), s.getDouble("bpm"), s.getString("tempo"))
+            Song(s.getString("id"), s.getString("title"), s.getString("list"), s.getDouble("gain").toFloat(), s.getDouble("bpm"), s.getString("tempo"), s.optInt("key", -1))
         }
         byId = songs.associateBy { it.id }
         val pl = data.getJSONArray("playlists")
@@ -189,6 +189,8 @@ class Radio private constructor(context: Context) {
     fun spectrum(bars: Int): ByteArray = engine.spectrum(bars)
     fun songPos(): Double = engine.songPos()
     fun ambience(): ShortArray = engine.ambience()
+    /** MallSort playing: the breathing swell on, and its warmth (0 to 1); off, both ease away. */
+    fun steer(on: Boolean, warmth: Float) = engine.steer(on, warmth)
     /** Rain, Noise, Box Fan or HVAC up. */
     val ambienceOn get() = listOf(Engine.RAIN, Engine.NOISE, Engine.FAN, Engine.HVAC).any { levels[it] > 0 }
     fun songDur(): Double = engine.songDur()
@@ -205,6 +207,7 @@ class Radio private constructor(context: Context) {
         failures = 0
         if (id in cued) while (cued.removeFirst() != id) { }
         current = byId[id]
+        current?.let { engine.setKey(it.key) }
         if (hist.lastOrNull() != id) { hist.addLast(id); if (hist.size > HIST) hist.removeFirst() }
         changed()
     }

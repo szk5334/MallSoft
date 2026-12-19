@@ -43,6 +43,7 @@ Engine::Engine(SourceMaker maker, EventSink sink, uint32_t seed)
     }
     music_.fadeIn = kMusFade; music_.cross = kSongX;
     tap_.assign((size_t) kTapSecs * (kRate / 2) * 2, 0);
+    padLp_.lowpass(900);
     master_.hold(0);
     musLp_[0].lowpass(kMusTop); musLp_[1].lowpass(kMusTop);
     nzHp_[0].highpass(20); nzHp_[1].highpass(20);
@@ -278,6 +279,7 @@ void Engine::renderMix(float* out, int n, int64_t c0) {
     for (int k = 0; k < 2; k++) ring[k] = ringing_[k] ? (int) std::min<int64_t>(n, ringLeft_[k]) : 0;
     if (wasOn_[kMusic]) {
         runGroup(music_, mus_.data(), n, t0);
+        steerMusic(mus_.data(), n, t0);
         lap(kPartMusic);
         // through the soundscape, and the ones still ringing out
         for (int k = 0; k < 2; k++)
@@ -628,6 +630,56 @@ int Engine::ambienceTap(int16_t* out, int frames) const {
         out[2 * i] = tap_[k]; out[2 * i + 1] = tap_[k + 1];
     }
     return (int) n;
+}
+
+void Engine::setKey(int key) {
+    if (key < 0) { padHz_ = 0; return; }
+    padHz_ = (float) (130.81 * std::pow(2.0, (key % 12) / 12.0));   // the tonic between C3 and B3
+}
+
+// the music while MallSort steers it: the breathing swell, the warmth's brightening, and the pad (see steer())
+void Engine::steerMusic(float* m, int n, int64_t t0) {
+    const double fs = kRate, dt = n / fs;
+    const double d0 = depth_, w0 = warm_;
+    const bool on = steerOn_.load();
+    depth_ = on ? std::fmin(1.0, depth_ + dt / kSteerIn) : std::fmax(0.0, depth_ - dt / kSteerOut);
+    const double wt = on ? warmth_.load() : 0.0;
+    warm_ += (wt - warm_) * std::fmin(1.0, on ? dt : dt / kSteerOut * 4);
+    if (d0 == 0 && depth_ == 0 && w0 == 0 && warm_ == 0) return;
+    // the pad changes key by fading out and back in over a second
+    const double want = padHz_.load();
+    const double shelf = std::pow(10.0, kWarmDb / 20) - 1;
+    const double hpA = std::exp(-2 * kPi * kWarmHz / fs);
+    // the pad's level against a song at its own gain: soft, well under the music
+    constexpr double kPad = 0.0167;
+    // the breath at the block's two ends (0 at its low, 1 at its top), and the swell's gain there; linear between
+    auto breath = [&](int64_t f) { return 0.5 - 0.5 * std::cos(2 * kPi * (f / fs) / kBreathSecs); };
+    const double b0 = breath(t0), b1 = breath(t0 + n);
+    const double s0 = std::pow(10.0, kSwellDb * d0 * (2 * b0 - 1) / 20), s1 = std::pow(10.0, kSwellDb * depth_ * (2 * b1 - 1) / 20);
+    for (int i = 0; i < n; i++) {
+        const double u = (double) (i + 1) / n;
+        const double warm = w0 + (warm_ - w0) * u, b = b0 + (b1 - b0) * u;
+        const float swell = (float) (s0 + (s1 - s0) * u);
+        if (padNow_ != want) { padFade_ -= 1 / fs; if (padFade_ <= 0) { padFade_ = 0; padNow_ = want; } }
+        else if (padFade_ < 1) padFade_ = std::fmin(1.0, padFade_ + 1 / fs);
+        float pad = 0;
+        if (padNow_ > 0 && warm > 0) {
+            static const double mul[3] = {1, 1.4983, 2}, lv[3] = {1, 0.6, 0.5};
+            double s = 0;
+            for (int k = 0; k < 3; k++) {
+                padPh_[k] += padNow_ * mul[k] / fs; if (padPh_[k] >= 1) padPh_[k] -= 1;
+                s += (4 * std::fabs(padPh_[k] - 0.5) - 1) * lv[k];
+            }
+            pad = (float) (padLp_.run((float) s) * kPad * warm * padFade_ * (0.08 + 0.92 * b * std::sqrt(b)));
+        }
+        for (int c = 0; c < 2; c++) {
+            float x = m[2 * i + c] * swell;
+            // one-pole high-pass for the brightening
+            const float hp = (float) (hpA * (hpY_[c] + x - hpX_[c]));
+            hpX_[c] = x; hpY_[c] = hp;
+            m[2 * i + c] = x + hp * (float) (shelf * warm) + pad * (c ? 1.f : 0.9f);
+        }
+    }
 }
 
 }  // namespace mc

@@ -1,5 +1,5 @@
 // Writes the radio's data from the game's own (mallsort/src/data/music.js, scapes.js, atc.js and pa.js) into the app's
-// assets as radio-data.json: every song's id, title, playlist, gain, tempo and tempo group; the playlists; the
+// assets as radio-data.json: every song's id, title, playlist, gain, tempo, tempo group and key; the playlists; the
 // soundscapes, also as the lines the engine reads (cpp/engine/scape.h); and ATC's and the PA's data as the lines
 // cpp/engine/speech.h reads.
 // Run by `npm run sync` before every build.
@@ -32,6 +32,7 @@ for (const p of PLAYLISTS) {
       list: p.name,
       gain,
       bpm: p.bpm[i],
+      key: p.keys ? p.keys[i] : null,
       tempo: TIER[p.tiers && p.tiers[i]] || 'up',
     });
   });

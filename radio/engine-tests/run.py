@@ -383,9 +383,17 @@ def main():
     ok = order[:3] == ['a', 'c', 'd'] and 'b' not in order and 20 <= at['d'] <= 20.6
     check('next song replaced', ok, ' '.join(f'{s} {t}' for t, s in log))
 
+    # MallSort steering: the music breathes, ±1.2 dB on an 11 s cycle once it's eased in (warmth 0: no pad, no shelf)
+    run('steer', tmp, 40, 'off', os.path.join(tmp, 'plain.f32'))
+    run('steer', tmp, 40, 'on', os.path.join(tmp, 'steer.f32'))
+    a = np.fromfile(os.path.join(tmp, 'plain.f32'), '<f4'); b = np.fromfile(os.path.join(tmp, 'steer.f32'), '<f4')
+    blk = 48000  # half-second blocks, stereo
+    sw = [20 * np.log10(np.sqrt((b[i:i + blk] ** 2).mean()) / max(1e-9, np.sqrt((a[i:i + blk] ** 2).mean()))) for i in range(10 * 96000, len(a) - blk, blk)]
+    check('the swell breathes', 2.0 <= max(sw) - min(sw) <= 2.6 and abs(max(sw) + min(sw)) < 0.4, f'{min(sw):.2f} to {max(sw):.2f} dB')
+
     # the render's cost alone (decoding is Android's, on its own threads), as a share of one core of this machine
     print('render cost, share of one core here:')
-    for layers, scape in [('m', 'clean'), ('mn', 'clean'), ('mfh', 'clean'), ('mrn', 'clean'), ('mrn', 'mall'), ('mrn', 'vapor'), ('mrnfh', 'mall')]:
+    for layers, scape in [('m', 'clean'), ('mn', 'clean'), ('mfh', 'clean'), ('mrn', 'clean'), ('mrn', 'mall'), ('mrn', 'vapor'), ('mrnfh', 'mall'), ('ms', 'clean'), ('mrnfhs', 'mall')]:
         c = float(run('cpu', tmp, 120, layers, stxt, scape))
         print(f'  {layers:4s} {scape:6s} {100 * c:.3f}%')
 

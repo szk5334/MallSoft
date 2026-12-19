@@ -35,6 +35,13 @@ class Engine(assets: AssetManager, seed: Int, private val listener: Listener) {
     /** The stream's buffer now and the phone's own, in frames, and how many times it ran dry. */
     fun buffer(): IntArray = nativeBuffer(handle)
     fun duck(gain: Float) = nativeDuck(handle, gain)
+    /** The song's key for the pad: 0–11 a major key's tonic (C = 0), 12–23 a minor key's + 12, −1 none. */
+    fun setKey(key: Int) = nativeSetKey(handle, key)
+    /**
+     * MallSort steering the music while it's played: on, the music breathes (±1.2 dB, one swell every 11 s) and warmth
+     * (0 to 1) brightens it a little and brings in a soft pad in its key that breathes with it; off, both ease away.
+     */
+    fun steer(on: Boolean, warmth: Float) = nativeSteer(handle, on, warmth)
     /** The ambience of the last 15 s (Rain, Noise and the fans), 16-bit stereo at 24 kHz, oldest first. */
     fun ambience(): ShortArray = nativeAmbience(handle)
     /**
@@ -77,6 +84,8 @@ class Engine(assets: AssetManager, seed: Int, private val listener: Listener) {
     private external fun nativeBuffer(h: Long): IntArray
     private external fun nativeDuck(h: Long, gain: Float)
     private external fun nativeAmbience(h: Long): ShortArray
+    private external fun nativeSetKey(h: Long, key: Int)
+    private external fun nativeSteer(h: Long, on: Boolean, warmth: Float)
     private external fun nativeStats(h: Long): LongArray
     private external fun nativeSetScapes(h: Long, text: String)
     private external fun nativeSetScape(h: Long, id: String): Boolean

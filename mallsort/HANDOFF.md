@@ -221,6 +221,10 @@ main/hooks.js        window.__wh for the tests and tools; touching it wakes the 
   (`radioWarm`) and keeps its position, and gets the last 15 s of the radio's ambience every 20 s (binary, 16-bit stereo
   24 kHz → `RADIO.amb`). The link dropping with the game in front: the song carries on in the game from the same spot,
   and the ambience copy fades out over 15 s. A drop while out of sight (`RADIO.away`) just brings the game's own back.
+- **Steering** (`radioWarmth`): while the game is played it sends its warmth (0–1) with each "here": a tap within 3 s
+  raises it over 40 s; after 10 s with no tap it eases back over 20 s. The radio's engine (`Engine::steerMusic`) does
+  the breathing swell (±1.2 dB, 11 s), the brightening (+2.5 dB above 3 kHz at full warmth) and a pad in the song's
+  key (`keys` in data/music.js, tools/music-keys.py) that breathes with the swell.
 - **`radioHas()`** (`RADIO.on`, or `RADIO.wait`: up to 1.5 s while a connect is under way) keeps the game's sound quiet.
 - **`RADIO.on`** (the radio has played since the link opened) keeps the game's music, Storm, ATC, PA and Noise quiet
   (their `on` checks); the link closing brings them back.
