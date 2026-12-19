@@ -119,6 +119,11 @@ public:
     // any voice still loading, and how many exchanges (kAtc) or announcements (kPa) have started (for the tests)
     bool loading() const;
     int spoken(Layer layer) const { return (layer == kAtc ? atcS_ : paS_).started.load(); }
+    // The ambience (Rain, Noise and the fans at their volumes, before the pause fade) of the last kTapSecs, at half the
+    // engine's rate, 16-bit stereo, oldest first: the copy MallSort fades out on its own if the radio stops while the
+    // game plays. Returns the frames written (fewer until the engine has run that long).
+    static constexpr int kTapSecs = 15;
+    int ambienceTap(int16_t* out, int frames) const;
     // the rain's clock, in seconds (the tests run it on rendered frames instead of the wall)
     void setClock(std::function<double()> clock) { clock_ = std::move(clock); }
 
@@ -168,6 +173,11 @@ private:
         std::atomic<int> last{-1};          // the one it started last
     } music_;
     std::atomic<double> songPos_{0}, songDur_{0};
+    // the ambience's copy: a ring the audio callback writes at half rate (two frames averaged), read by ambienceTap
+    std::vector<int16_t> tap_;
+    std::atomic<int64_t> tapW_{0};
+    float tapL_ = 0, tapR_ = 0;
+    bool tapOdd_ = false;
     Spectrum spectrum_;
 
     // Rain: made by the worker the first time it's wanted

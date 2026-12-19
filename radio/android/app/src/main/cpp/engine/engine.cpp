@@ -1,5 +1,6 @@
 #include "engine.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -41,6 +42,7 @@ Engine::Engine(SourceMaker maker, EventSink sink, uint32_t seed)
         music_.v.emplace_back(new Voice(1 << 19));   // about 11 s each
     }
     music_.fadeIn = kMusFade; music_.cross = kSongX;
+    tap_.assign((size_t) kTapSecs * (kRate / 2) * 2, 0);
     master_.hold(0);
     musLp_[0].lowpass(kMusTop); musLp_[1].lowpass(kMusTop);
     nzHp_[0].highpass(20); nzHp_[1].highpass(20);
@@ -330,6 +332,7 @@ void Engine::renderMix(float* out, int n, int64_t c0) {
         float gp = (from[kPa] + (to[kPa] - from[kPa]) * u) * bus_[kPa].value(t) * paVol;
         float l = 0, r = 0;
         if (wasOn_[kMusic]) { l += musLp_[0].run(mus_[2 * i] * gm); r += musLp_[1].run(mus_[2 * i + 1] * gm); }
+        const float ml = l, mr = r;
         if (wasOn_[kRain]) { l += amb_[2 * i] * gs; r += amb_[2 * i + 1] * gs; }
         if (wasOn_[kNoise]) {
             l += nzLp_[0].run(nzHp_[0].run(nz_[2 * i])) * gn;
@@ -339,6 +342,16 @@ void Engine::renderMix(float* out, int n, int64_t c0) {
         if (wasOn_[kHvac])
             bed(kBedHvac, l, r,
                 (from[kHvac] + (to[kHvac] - from[kHvac]) * u) * bus_[kHvac].value(t) * (br0 + (br1 - br0) * u));
+        // the ambience's copy: every other frame, the pair's average
+        tapL_ += l - ml; tapR_ += r - mr;
+        if ((tapOdd_ = !tapOdd_) == false) {
+            const int64_t w = tapW_.load(std::memory_order_relaxed);
+            const size_t k = (size_t) (w % (int64_t) (tap_.size() / 2)) * 2;
+            tap_[k] = (int16_t) std::lrint(std::fmax(-1.f, std::fmin(1.f, tapL_ * 0.5f)) * 32767.f);
+            tap_[k + 1] = (int16_t) std::lrint(std::fmax(-1.f, std::fmin(1.f, tapR_ * 0.5f)) * 32767.f);
+            tapW_.store(w + 1, std::memory_order_release);
+            tapL_ = tapR_ = 0;
+        }
         if (wasOn_[kAtc]) { l += atc_[2 * i] * ga; r += atc_[2 * i + 1] * ga; }
         if (wasOn_[kPa]) { l += pa_[2 * i] * gp; r += pa_[2 * i + 1] * gp; }
         const float m = master_.value(t) * duck;
@@ -607,4 +620,15 @@ double Engine::mood(double t) {
     return std::fmin(1, std::fmax(0, m));
 }
 
+int Engine::ambienceTap(int16_t* out, int frames) const {
+    const int64_t size = (int64_t) tap_.size() / 2, w = tapW_.load(std::memory_order_acquire);
+    const int64_t n = std::min<int64_t>({(int64_t) frames, size, w});
+    for (int64_t i = 0; i < n; i++) {
+        const size_t k = (size_t) ((w - n + i) % size) * 2;
+        out[2 * i] = tap_[k]; out[2 * i + 1] = tap_[k + 1];
+    }
+    return (int) n;
+}
+
 }  // namespace mc
+

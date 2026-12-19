@@ -220,6 +220,15 @@ JNIEXPORT jbyteArray JNICALL Java_com_mallsoft_radio_Engine_nativeSpectrum(JNIEn
     env->SetByteArrayRegion(a, 0, n, reinterpret_cast<jbyte*>(v));
     return a;
 }
+// the ambience's copy (Engine::ambienceTap), interleaved 16-bit stereo at half the engine's rate
+JNIEXPORT jshortArray JNICALL Java_com_mallsoft_radio_Engine_nativeAmbience(JNIEnv* env, jobject, jlong p) {
+    const int frames = Engine::kTapSecs * (kRate / 2);
+    std::vector<int16_t> v((size_t) frames * 2);
+    int n = host(p)->engine->ambienceTap(v.data(), frames);
+    jshortArray a = env->NewShortArray(n * 2);
+    env->SetShortArrayRegion(a, 0, n * 2, reinterpret_cast<jshort*>(v.data()));
+    return a;
+}
 // the stream's buffer now, the phone's own, both in frames, and how many times it ran dry
 JNIEXPORT jintArray JNICALL Java_com_mallsoft_radio_Engine_nativeBuffer(JNIEnv* env, jobject, jlong p) {
     Host* h = host(p);

@@ -35,6 +35,8 @@ class Engine(assets: AssetManager, seed: Int, private val listener: Listener) {
     /** The stream's buffer now and the phone's own, in frames, and how many times it ran dry. */
     fun buffer(): IntArray = nativeBuffer(handle)
     fun duck(gain: Float) = nativeDuck(handle, gain)
+    /** The ambience of the last 15 s (Rain, Noise and the fans), 16-bit stereo at 24 kHz, oldest first. */
+    fun ambience(): ShortArray = nativeAmbience(handle)
     /**
      * The render's costs since the engine started: nanoseconds in the music, the soundscape, Rain, Noise and the mix,
      * then the total, the frames and callbacks, and the slowest callback's nanoseconds and frames.
@@ -74,6 +76,7 @@ class Engine(assets: AssetManager, seed: Int, private val listener: Listener) {
     private external fun nativeSpectrum(h: Long, bars: Int): ByteArray
     private external fun nativeBuffer(h: Long): IntArray
     private external fun nativeDuck(h: Long, gain: Float)
+    private external fun nativeAmbience(h: Long): ShortArray
     private external fun nativeStats(h: Long): LongArray
     private external fun nativeSetScapes(h: Long, text: String)
     private external fun nativeSetScape(h: Long, id: String): Boolean

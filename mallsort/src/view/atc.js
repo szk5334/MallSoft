@@ -120,7 +120,7 @@ function atcQ(u = Math.random) {
 let ATCV = volReadF('stockroom.vradio', 3), ATCG = null;
 const ATC = { bag: [], timer: 0, at: 0, src: [], end: 0, n: 0, dec: null, g: atcRng() };
 const atcSrc = c => FILE ? null : `music/atc/${String(c).padStart(3, '0')}.webm`;
-const atcOn = () => ATCV > 0 && !!atcSrc(1) && !MPL.hold && !RADIO.on && (!document.hidden || MPL.open);
+const atcOn = () => ATCV > 0 && !!atcSrc(1) && !MPL.hold && !radioHas() && (!document.hidden || MPL.open);
 function atcBus() {
   if (!ATCG && AC) { ATCG = AC.createGain(); ATCG.gain.value = volLevel(ATCG, ATCV) * ATC_VOL; ATCG.connect(AC.destination); }
   return ATCG;

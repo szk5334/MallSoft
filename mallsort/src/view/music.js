@@ -160,7 +160,7 @@ function lpCross(P) {
   P.cur = j;
   setTimeout(() => { lpPause(out); P.cross = false; }, d * 1000 + 300);
 }
-const MP = LP({ src: () => SONGS.length ? musicSrc(SONGS[0]) : null, track: () => 'music', vol: a => MUS_VOL * songGain(a), fade: 1.5, bus: () => MUSI, on: () => !MPL.hold && !RADIO.on && (MPL.open ? MUSVP > 0 : MUSV > 0), cue: a => musicCue(a), end: a => musicEnd(a), bag: [], last: -1, hist: [] });
+const MP = LP({ src: () => SONGS.length ? musicSrc(SONGS[0]) : null, track: () => 'music', vol: a => MUS_VOL * songGain(a), fade: 1.5, bus: () => MUSI, on: () => !MPL.hold && !radioHas() && (MPL.open ? MUSVP > 0 : MUSV > 0), cue: a => musicCue(a), end: a => musicEnd(a), bag: [], last: -1, hist: [] });
 const musicKick = () => lpKick(MP), musicStop = () => lpStop(MP);
 // the songs' speed under the soundscape: Vapor plays them slower and lower, pitch and all (the shuffle's tempos all move
 // together, so it still pairs them)
@@ -235,7 +235,7 @@ function stormCue(a) {
 }
 const AMBV = { storm: volReadF('stockroom.vstorm', volReadF('stockroom.vrain', 0)) }, AMBG = {}, AP = {};
 AMBS.forEach(([id]) => {
-  AP[id] = LP({ src: () => musicSrc(STORM_FILES[0]), track: () => id, vol: AMB_VOL[id], fade: AMB_FADE, x: STORM_X, on: () => AMBV[id] > 0 && !MPL.hold && !RADIO.on,
+  AP[id] = LP({ src: () => musicSrc(STORM_FILES[0]), track: () => id, vol: AMB_VOL[id], fade: AMB_FADE, x: STORM_X, on: () => AMBV[id] > 0 && !MPL.hold && !radioHas(),
     bus: () => { if (!AMBG[id] && AC) { AMBG[id] = AC.createGain(); AMBG[id].gain.value = volLevel(AMBG[id], AMBV[id]); AMBG[id].connect(AC.destination); } return AMBG[id]; },
     cue: stormCue, end: a => +a.dataset.until, tick: stormTick });
 });
@@ -309,7 +309,7 @@ function noisePlay(ctx, bufs, dest, fade = AMB_FADE, vol = NOISE_VOL) {
   return { node: m, g, src };
 }
 function noiseKick() {
-  if (!NOISEV || NZ.on || MPL.hold || RADIO.on || (document.hidden && !MPL.open)) return;
+  if (!NOISEV || NZ.on || MPL.hold || radioHas() || (document.hidden && !MPL.open)) return;
   ensureAudio(); if (!AC) return;
   if (!NZ.bus) {
     NZ.bus = AC.createGain(); NZ.bus.gain.value = volLevel(NZ.bus, NOISEV);

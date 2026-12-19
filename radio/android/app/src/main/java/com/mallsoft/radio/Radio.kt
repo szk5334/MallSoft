@@ -188,6 +188,9 @@ class Radio private constructor(context: Context) {
     fun setShowing(on: Boolean) = engine.setShowing(on)
     fun spectrum(bars: Int): ByteArray = engine.spectrum(bars)
     fun songPos(): Double = engine.songPos()
+    fun ambience(): ShortArray = engine.ambience()
+    /** Rain, Noise, Box Fan or HVAC up. */
+    val ambienceOn get() = listOf(Engine.RAIN, Engine.NOISE, Engine.FAN, Engine.HVAC).any { levels[it] > 0 }
     fun songDur(): Double = engine.songDur()
     fun buffer(): IntArray = engine.buffer()
 

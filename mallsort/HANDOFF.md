@@ -217,6 +217,11 @@ main/hooks.js        window.__wh for the tests and tools; touching it wakes the 
 - **The remote** (`rmOpen`, once linked): ☰ → MallCore Radio shows the radio in the Media Player's window: song, a
   scrubber (seeks on release; position asked every 1 s while open), 👍 ⏮ ⏯ ⏭ 👎, a Music slider (the radio's own Music
   fader, 0–10 by halves) and Open MallCore Radio.
+- **The fallback** (`radioFall`): while the radio plays for the game, the game fetches the radio's song once
+  (`radioWarm`) and keeps its position, and gets the last 15 s of the radio's ambience every 20 s (binary, 16-bit stereo
+  24 kHz → `RADIO.amb`). The link dropping with the game in front: the song carries on in the game from the same spot,
+  and the ambience copy fades out over 15 s. A drop while out of sight (`RADIO.away`) just brings the game's own back.
+- **`radioHas()`** (`RADIO.on`, or `RADIO.wait`: up to 1.5 s while a connect is under way) keeps the game's sound quiet.
 - **`RADIO.on`** (the radio has played since the link opened) keeps the game's music, Storm, ATC, PA and Noise quiet
   (their `on` checks); the link closing brings them back.
 
