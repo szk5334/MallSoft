@@ -24,6 +24,10 @@ import java.util.Base64
  * the game started this playback, and whether a play from the game still works without a tap (Android lets a paused radio come back from the background only for a
  * while after the pause).
  *
+ * While the game is in front and the radio plays, the game also keeps a copy to fall back on: the song's id and
+ * position (it plays the same file from the same spot), and every [TAP_MS] the last 15 s of the ambience as one binary
+ * message (16-bit stereo at 24 kHz), which it fades out if the radio stops.
+ *
  * Who started the playback decides whether leaving the game pauses it: only a play from the game (its media button,
  * its launch on start, or a play over the link) does, and only with its pause option on. While the radio's own
  * screen is in front, it never pauses for the game; the radio's screen going away with the game not back within
@@ -38,6 +42,7 @@ object Link {
     private const val BACK_MS = 3_000L
     /** How long after a pause the radio can play again from the background (Media3 keeps the service in front). */
     private const val RESUME_MS = 9 * 60_000L
+    private const val TAP_MS = 20_000L
 
     private val main = Handler(Looper.getMainLooper())
     private var server: ServerSocket? = null
@@ -66,6 +71,20 @@ object Link {
         if (!radio.playing && pausedAt == 0L) pausedAt = SystemClock.elapsedRealtime()
         if (radio.playing) { pausedAt = 0L; leftPause = false }
         send()
+    }
+    private val tap: Runnable = object : Runnable {
+        override fun run() {
+            val c = client ?: return
+            if (gameHere && radio.playing && radio.ambienceOn) {
+                val a = radio.ambience()
+                Thread {
+                    val b = java.nio.ByteBuffer.allocate(a.size * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                    b.asShortBuffer().put(a)
+                    c.sendBinary(b.array())
+                }.start()
+            }
+            main.postDelayed(this, TAP_MS)
+        }
     }
     private val gone = Runnable { client?.close(); lost() }
     private val leave = Runnable { if (!gameHere && !screenUp && radio.byGame && pauseOnLeave && radio.playing) { pause?.invoke(); leftPause = true; send() } }
@@ -111,6 +130,7 @@ object Link {
         gameHere = false
         main.removeCallbacks(gone)
         main.removeCallbacks(leave)
+        main.removeCallbacks(tap)
         leave.run()
         changed()
     }
@@ -120,6 +140,8 @@ object Link {
         main.removeCallbacks(gone)
         main.postDelayed(gone, GONE_MS)
         send()
+        main.removeCallbacks(tap)
+        main.postDelayed(tap, 1_000)
     }
 
     private fun onMessage(c: Client, text: String) {
@@ -158,6 +180,8 @@ object Link {
             put("playing", radio.playing)
             put("title", s?.title ?: "")
             put("artist", s?.list ?: "")
+            put("song", s?.id ?: "")
+            put("pos", radio.songPos())
             put("rating", s?.let { radio.rating(it.id) } ?: "none")
             put("music", radio.level(Engine.MUSIC).toDouble())
             put("byGame", radio.byGame)
@@ -223,14 +247,18 @@ object Link {
         }
 
         fun send(text: String) { if (open) Thread { frame(0x1, text.toByteArray()) }.start() }
+        fun sendBinary(data: ByteArray) { if (open) frame(0x2, data) }
 
         @Synchronized private fun frame(op: Int, data: ByteArray) {
             try {
+                val b0 = (0x80 or op).toByte()
                 val head = when {
-                    data.size < 126 -> byteArrayOf((0x80 or op).toByte(), data.size.toByte())
-                    else -> byteArrayOf((0x80 or op).toByte(), 126, (data.size shr 8).toByte(), data.size.toByte())
+                    data.size < 126 -> byteArrayOf(b0, data.size.toByte())
+                    data.size < 65536 -> byteArrayOf(b0, 126, (data.size shr 8).toByte(), data.size.toByte())
+                    else -> byteArrayOf(b0, 127, 0, 0, 0, 0, (data.size shr 24).toByte(), (data.size shr 16).toByte(), (data.size shr 8).toByte(), data.size.toByte())
                 }
-                out.write(head + data)
+                out.write(head)
+                out.write(data)
                 out.flush()
             } catch (e: Exception) { close() }
         }

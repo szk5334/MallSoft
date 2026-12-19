@@ -10,6 +10,12 @@
 //   song shows under ☰ → MallCore Radio. The link dropping (the radio stopped or closed) brings the game's own back.
 // - Once linked, ☰ → MallCore Radio opens the radio's remote in the Media Player's window (rmOpen): the song, a scrubber
 //   that seeks, 👍 ⏮ ⏯ ⏭ 👎, a Music volume slider (the radio's own Music fader), and Open MallCore Radio.
+// - The fallback (radioFall): while the radio plays for the game, the game keeps what it needs to carry on alone, as
+//   the design asks: the radio's song (its file fetched once, so it's at hand) and where it is, and the last 15 s of the
+//   radio's ambience (Rain, Noise and the fans; a binary message every 20 s, 16-bit stereo at 24 kHz). If the link
+//   drops while the game is in front, the game plays that song on from the same spot (its own shuffle follows), and the
+//   ambience copy fades out over its 15 s. A drop found on coming back to the game (the link times out while the game
+//   is out of sight) has nothing fresh to carry on with, so the game's own music simply comes back.
 // - ☰ → Options (Android): Radio on start (stockroom.radiolaunch, off to start): the first tap starts the radio
 //   without its screen (mallcoreradio://play). Pause radio when I leave (stockroom.radiopause, on to start).
 // - The radio pauses for a player who leaves only playback the game started; one the player started in the radio plays
@@ -17,27 +23,64 @@
 //   decides. Coming back to a radio it paused plays it again (after a long while away, on the next tap).
 const RADIO_PORT = 47807, RADIO_BEAT = 2000, RADIO_DL = 'https://github.com/szk5334/MallSoft/releases/latest';
 const RADIO_SEEN_KEY = 'stockroom.radioseen', RADIO_LAUNCH_KEY = 'stockroom.radiolaunch', RADIO_PAUSE_KEY = 'stockroom.radiopause';
-const RADIO = { ws: null, linked: false, on: false, playing: false, title: '', artist: '', rating: 'none', music: 5, leftPause: false, canPlay: false, toRadio: false,
+const RADIO = { ws: null, linked: false, on: false, playing: false, title: '', artist: '', rating: 'none', music: 5, song: '', pos: 0, posAt: 0, amb: null, away: false, wait: false, waitT: 0, leftPause: false, canPlay: false, toRadio: false,
   beat: 0, launched: false, tapPlay: false, seen: store.get(RADIO_SEEN_KEY) === '1',
   launch: store.get(RADIO_LAUNCH_KEY) === '1', pauseOnLeave: store.get(RADIO_PAUSE_KEY) !== '0' };
+// the game's own sound waits while the radio has it, and for a moment while a connect is under way (so a radio already
+// playing isn't met by the game's music first)
+const radioHas = () => RADIO.on || RADIO.wait;
+function radioWaitDone() { if (!RADIO.wait) return; RADIO.wait = false; clearTimeout(RADIO.waitT); if (!RADIO.on && !document.hidden) { ALL_LP().forEach(lpKick); noiseKick(); atcKick(false); paKick(false); } }
 const radioPhone = () => !FILE && /Android/i.test(navigator.userAgent);
 const radioSend = m => { if (RADIO.ws && RADIO.ws.readyState === 1) RADIO.ws.send(JSON.stringify(m)); };
 const radioIntent = host => `intent://${host}#Intent;scheme=mallcoreradio;package=com.mallsoft.radio;end`;
 function radioConnect() {
   if (!radioPhone() || !RADIO.seen || RADIO.ws) return;
   let ws; try { ws = new WebSocket(`ws://127.0.0.1:${RADIO_PORT}`); } catch (e) { return; }
-  RADIO.ws = ws;
-  ws.onopen = () => { RADIO.linked = true; radioSend({ t: 'hello', pauseOnLeave: RADIO.pauseOnLeave }); if (document.hidden) radioSend({ t: 'away', toRadio: RADIO.toRadio }); radioBeat(); };
-  ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (x) { return; } if (m.t === 'state') radioState(m); else if (m.t === 'pos') rmPos(m); };
-  ws.onclose = () => { if (RADIO.ws !== ws) return; rmClose(); RADIO.ws = null; RADIO.linked = false; RADIO.playing = false; clearInterval(RADIO.beat); RADIO.beat = 0; radioTake(false); };
+  RADIO.ws = ws; ws.binaryType = 'arraybuffer'; RADIO.wait = true; clearTimeout(RADIO.waitT); RADIO.waitT = setTimeout(radioWaitDone, 1500);
+  ws.onopen = () => { RADIO.linked = true; RADIO.away = false; radioSend({ t: 'hello', pauseOnLeave: RADIO.pauseOnLeave }); if (document.hidden) radioSend({ t: 'away', toRadio: RADIO.toRadio }); radioBeat(); };
+  ws.onmessage = e => { if (e.data instanceof ArrayBuffer) { radioTapIn(e.data); return; } let m; try { m = JSON.parse(e.data); } catch (x) { return; } if (m.t === 'state') radioState(m); else if (m.t === 'pos') rmPos(m); };
+  ws.onclose = () => {
+    if (RADIO.ws !== ws) return; rmClose(); RADIO.ws = null; RADIO.linked = false; clearInterval(RADIO.beat); RADIO.beat = 0;
+    // out of sight, the radio may well play on: the return reconnects and finds out
+    if (document.hidden) { RADIO.away = true; return; }
+    radioFall(); RADIO.playing = false; radioWaitDone();
+  };
 }
 function radioBeat() { clearInterval(RADIO.beat); RADIO.beat = document.hidden ? 0 : setInterval(() => radioSend({ t: 'here' }), RADIO_BEAT); }
 function radioState(m) {
+  if (m.song !== undefined) { RADIO.pos = +m.pos || 0; RADIO.posAt = performance.now(); if (m.song !== RADIO.song) { RADIO.song = m.song; radioWarm(); } }
   RADIO.playing = !!m.playing; RADIO.title = m.title || ''; RADIO.artist = m.artist || ''; RADIO.rating = m.rating || 'none'; RADIO.music = +m.music || 0; RADIO.leftPause = !!m.leftPause; RADIO.canPlay = !!m.canPlay;
   // the radio takes over once it plays; paused, it keeps the game quiet as a paused player would
   if (RADIO.playing) radioTake(true);
+  radioWaitDone();
   if (RADIO.leftPause && !document.hidden) radioResume();
   menuRadioNow(); rmRefresh();
+}
+// the radio's song, fetched once while it plays so the game has the file at hand to carry it on
+function radioWarm() { if (RADIO.song && SONGS.includes(RADIO.song) && !document.hidden) fetch(musicSrc(RADIO.song)).then(r => r.blob()).catch(() => { }); }
+// the radio's ambience copy, as an AudioBuffer ready to play
+function radioTapIn(ab) {
+  if (!AC) return; const v = new Int16Array(ab), n = v.length >> 1; if (n < 24000) return;
+  const b = AC.createBuffer(2, n, 24000), L = b.getChannelData(0), R = b.getChannelData(1);
+  for (let i = 0; i < n; i++) { L[i] = v[2 * i] / 32768; R[i] = v[2 * i + 1] / 32768; }
+  RADIO.amb = b;
+}
+// the link dropped with the game in front: the radio's song carries on from its spot in the game, and its ambience
+// fades out over its copy's length; then the game's own sound is back
+function radioFall() {
+  const fresh = RADIO.on && RADIO.playing && !RADIO.away;
+  if (fresh && AC) {
+    if (RADIO.amb) {
+      const s = AC.createBufferSource(), g = AC.createGain(), t = AC.currentTime, d = RADIO.amb.duration, c = new Float32Array(64);
+      for (let i = 0; i < 64; i++) c[i] = Math.cos(i / 63 * Math.PI / 2) ** 2;
+      s.buffer = RADIO.amb; g.gain.setValueCurveAtTime(c, t, d); s.connect(g).connect(AC.destination); s.start(t); s.onended = () => g.disconnect();
+    }
+    if (RADIO.song && SONGS.includes(RADIO.song) && MUSV > 0) {
+      lpInit(MP); const a = MP.els[MP.cur];
+      if (a && !MP.playing) { a.dataset.song = RADIO.song; a.src = musicSrc(RADIO.song); lpSeek(a, RADIO.pos + (performance.now() - RADIO.posAt) / 1000); MP.last = RADIO.song; }
+    }
+  }
+  RADIO.amb = null; RADIO.away = false; radioTake(false);
 }
 // the radio over the game's music (true), or the game's own back (false)
 function radioTake(on) {
@@ -65,6 +108,8 @@ function radioGet() {
 // the first tap with Radio on start, or a tap after a long while away: the radio plays without its screen
 document.addEventListener('pointerdown', () => {
   if (!radioPhone() || !RADIO.seen) return;
+  // the sound wakes with the first tap even while the radio has the music: the fallback plays through it
+  ensureAudio();
   const go = (RADIO.launch && !RADIO.launched && !RADIO.playing) || (RADIO.tapPlay && !RADIO.playing);
   RADIO.launched = true; RADIO.tapPlay = false;
   if (go) { location.href = radioIntent('play'); setTimeout(radioConnect, 1500); }
@@ -72,6 +117,7 @@ document.addEventListener('pointerdown', () => {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { radioSend({ t: 'away', toRadio: RADIO.toRadio }); radioBeat(); return; }
   RADIO.toRadio = false; radioSend({ t: 'here' }); radioBeat(); radioConnect();
+  if (RADIO.on) radioWarm();
   if (RADIO.leftPause) radioResume();
 });
 function setRadioLaunch(on) { RADIO.launch = on; store.set(RADIO_LAUNCH_KEY, on ? '1' : '0'); }
@@ -127,7 +173,7 @@ function rmRefresh() {
   const v = $('#rmV'); if (v && document.activeElement !== v) { v.value = RADIO.music; $('#rmVn').textContent = RADIO.music; }
 }
 function rmPos(m) {
-  RM.pos = +m.pos || 0; RM.dur = +m.dur || 0;
+  RM.pos = +m.pos || 0; RM.dur = +m.dur || 0; RADIO.pos = RM.pos; RADIO.posAt = performance.now();
   if (!RM.open || RM.held) return; const sc = $('#rmS'); if (!sc) return;
   sc.value = RM.dur ? Math.round(RM.pos / RM.dur * 1000) : 0; $('#rmE').textContent = mmss(RM.pos); $('#rmD').textContent = mmss(RM.dur);
 }
