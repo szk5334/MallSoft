@@ -8,7 +8,7 @@
 // - Download the game: the single file, to play from a computer's or Chromebook's files with no connection; it keeps
 //   its own save. Not on a phone (it can't open a saved page: there, installing is the way) nor in the installed app.
 // BUILD names the website's offline copy, so a new build replaces the old one on every phone.
-const FILE = false, BUILD = '2026-12-19.191', FILE_URL = 'MallSort.html';
+const FILE = false, BUILD = '2026-12-19.192', FILE_URL = 'MallSort.html';
 let installAsk = null; // the browser's install prompt, kept until it's used
 if (!FILE) {
   addEventListener('beforeinstallprompt', e => { e.preventDefault(); installAsk = e; });

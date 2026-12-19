@@ -102,10 +102,11 @@ function beep(f, d = 0.08, type = 'sine', v = 0.07, slide = 0, delay = 0) {
   sfxEnd = Math.max(sfxEnd, t + d + 0.02);
 }
 // one muted put-down sound for every put-down (floor, piles, racks), as loud as the pick-up
-const sPick = () => { beep(520 + G.hand.length * 40, 0.07, 'triangle', 0.07, 1.5); }, sDrop = () => { beep(480, 0.08, 'triangle', 0.08, 0.7); },
+// (both in the key of the song playing: rules/tidy.js's keyStep)
+const sPick = () => { beep(keyStep(2 + G.hand.length), 0.07, 'triangle', 0.07, 1.5); }, sDrop = () => { beep(keyStep(3), 0.08, 'triangle', 0.08, 0.7); },
   sErr = () => beep(140, 0.14, 'square', 0.04), sTick = () => beep(900, 0.03, 'sine', 0.03),
   sGive = n => { for (let i = 0; i < n; i++) beep(700 + i * 90, 0.08, 'sine', 0.06, 1.3, i * 0.07); },
-  sChime = () => { beep(660, 0.15, 'sine', 0.07); beep(880, 0.15, 'sine', 0.07, 1, 0.09); beep(1320, 0.25, 'sine', 0.06, 1, 0.18); },
+  sChime = () => { const r = keyRoot(); beep(keyStep(5, r), 0.15, 'sine', 0.07); beep(keyStep(7, r), 0.15, 'sine', 0.07, 1, 0.09); beep(keyStep(10, r), 0.25, 'sine', 0.06, 1, 0.18); },
   // a big level: a rising arpeggio and a held chord
   sFanfare = () => { [523, 659, 784, 1046].forEach((f, i) => beep(f, 0.14, 'triangle', 0.07, 1, i * 0.1)); beep(1318, 0.5, 'sine', 0.05, 1, 0.42); beep(1046, 0.6, 'sine', 0.05, 1, 0.42); },
   sBell = () => { beep(1046, 0.5, 'sine', 0.06); beep(1568, 0.4, 'sine', 0.04, 1, 0.02); },

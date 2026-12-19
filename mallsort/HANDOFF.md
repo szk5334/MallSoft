@@ -225,6 +225,10 @@ main/hooks.js        window.__wh for the tests and tools; touching it wakes the 
   raises it over 40 s; after 10 s with no tap it eases back over 20 s. The radio's engine (`Engine::steerMusic`) does
   the breathing swell (±1.2 dB, 11 s), the brightening (+2.5 dB above 3 kHz at full warmth) and a pad in the song's
   key (`keys` in data/music.js, tools/music-keys.py) that breathes with the swell.
+- **Chimes in key** (rules/tidy.js `keyRoot`, `keyStep`, `chord`): every chime, pick-up and put-down on the song's
+  major pentatonic (minor → relative major) from the fifth octave, at the soundscape's speed (the radio's song and
+  scape while it plays for the game); G4 with no song. Steady taps (`FLOW`) lift reward chimes a step every 6, up to 4;
+  every 3–5 min of steady play one reward chime is the twist (octave up, two more notes, three soft high bells).
 - **`radioHas()`** (`RADIO.on`, or `RADIO.wait`: up to 1.5 s while a connect is under way) keeps the game's sound quiet.
 - **`RADIO.on`** (the radio has played since the link opened) keeps the game's music, Storm, ATC, PA and Noise quiet
   (their `on` checks); the link closing brings them back.

@@ -190,20 +190,52 @@ function tidyBank() {
 
 // ---------- moments ----------
 // Only putting things down sparkles: a moment needs a line's count on the storage floor gone up, a pile slid by hand,
-// or anything put down from your hands since the last look. Each glows, sparkles and chimes (the chime pitched to its
-// color: a line's note is G4 raised by NOTE_UP semitones).
-const NOTE_UP = [0, 2, 4, 7, 9, 12, 14, 16, 21, 24, 26];
-const NOTE = b => 392 * Math.pow(2, NOTE_UP[clamp(b, 0, NCOL - 1)] / 12);
+// or anything put down from your hands since the last look. Each glows, sparkles and chimes.
+// The chimes are in the key of the song playing (data/music.js's keys; the radio's song while it plays for the game),
+// on its major pentatonic (a minor key's relative major), starting in the fifth octave and following the song's speed
+// under a soundscape like Vapor's; with no song, G4's. Each color takes a scale step (DEG), so a line's chime is its
+// color's note; chords climb the scale from it, each chime rolling in its own time, never on the music's beat.
+// Steady play lifts them: every CLIMB_EVERY taps in a row (each within FLOW_STEADY s of the last) the reward chimes
+// sit a step higher, up to CLIMB_MAX. And every few minutes of steady play (TWIST_S), one reward chime is the twist:
+// an octave up, two notes longer, with three soft high bells drifting after it, never louder than the rest.
+const PENTA = [0, 2, 4, 7, 9], DEG = [0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11];
+const FLOW_STEADY = 3, CLIMB_EVERY = 6, CLIMB_MAX = 4, TWIST_S = [180, 300];
+const FLOW = { streak: 0, at: -1e9, steady: 0, twistAt: TWIST_S[0] + Math.random() * (TWIST_S[1] - TWIST_S[0]), twist: false };
+document.addEventListener('pointerdown', () => {
+  const now = performance.now() / 1000, gap = now - FLOW.at; FLOW.at = now;
+  if (gap < FLOW_STEADY) { FLOW.streak++; FLOW.steady += gap; } else FLOW.streak = 0;
+  if (FLOW.steady >= FLOW.twistAt) { FLOW.twist = true; FLOW.steady = 0; FLOW.twistAt = TWIST_S[0] + Math.random() * (TWIST_S[1] - TWIST_S[0]); }
+}, true);
+const climb = () => Math.min(CLIMB_MAX, Math.floor(FLOW.streak / CLIMB_EVERY));
+// the key's root (Hz): the song's major pentatonic in the fifth octave, at its playback speed; G4 with none
+function keyRoot() {
+  const k = typeof RADIO !== 'undefined' && RADIO.on && RADIO.song ? RADIO.song : MP.playing ? mpCur() : null, key = k != null ? SONG_KEY[k] : null;
+  if (key == null) return 392;
+  const pc = key < 12 ? key : (key - 12 + 3) % 12, rate = (RADIO.on ? scapeOf(RADIO.scape || 'clean').rate : scapeOf(SCAPE).rate) || 1;
+  return 523.25 * Math.pow(2, pc / 12) * rate;
+}
+// scale step k above the root
+const keyStep = (k, root = keyRoot()) => root * Math.pow(2, Math.floor(k / 5) + PENTA[((k % 5) + 5) % 5] / 12);
+const NOTE = b => keyStep(DEG[clamp(b, 0, NCOL - 1)]);
+// a bell: the note with two soft overtones that die sooner
+function bell(f, d, v, delay) { beep(f, d, 'sine', v, 1, delay); beep(f * 2, d * 0.45, 'sine', v * 0.35, 1, delay); beep(f * 3, d * 0.25, 'sine', v * 0.12, 1, delay); }
+// a reward chime: scale steps from color b's (climbed), rolled gap s apart; the twist takes the one due
+function chord(b, steps, d, v, gap, kind = 'sine') {
+  const root = keyRoot(), twist = FLOW.twist; FLOW.twist = false;
+  const base = DEG[clamp(b, 0, NCOL - 1)] + climb() + (twist ? 5 : 0), st = twist ? [...steps, steps[steps.length - 1] + 2, steps[steps.length - 1] + 4] : steps;
+  st.forEach((x, i) => kind === 'sine' ? bell(keyStep(base + x, root), d, v * (twist ? 0.8 : 1), i * gap) : beep(keyStep(base + x, root), d, kind, v, 1, i * gap));
+  if (twist) [10, 12, 14].forEach((x, i) => bell(keyStep(base + x, root), 0.9, 0.012, 0.5 + i * 0.18));
+}
 const colCss = b => COLS[clamp(b, 0, NCOL - 1)];
 // each moment's glow (s), sparkles a pile, and chime
 const MOMENT = {
-  sorted: { glow: 0.9, per: 5, chime: b => { beep(NOTE(b), 0.35, 'sine', 0.05); beep(NOTE(b) * 2, 0.25, 'sine', 0.025, 1, 0.06); } },
-  patch: { glow: 1.4, per: 4, chime: b => [1, 1.25, 1.5, 2].forEach((m, i) => beep(NOTE(b) * m, 0.45, 'sine', 0.045, 1, i * 0.06)) },
-  family: { glow: 1.4, per: 4, chime: b => [1, 1.25, 1.5, 2, 2.5, 3].forEach((m, i) => beep(NOTE(b) * m, 0.5, 'sine', 0.04, 1, i * 0.06)) },
-  whole: { glow: 1.8, per: 7, chime: b => [1, 1.25, 1.5, 2, 2.5, 3, 4].forEach((m, i) => beep(NOTE(b) * m * 0.5, 0.6, 'triangle', 0.04, 1, i * 0.07)) },
-  shape: { glow: 1.4, per: 4, chime: b => [1, 1.5, 2].forEach((m, i) => beep(NOTE(b) * m, 0.45, 'sine', 0.045, 1, i * 0.07)) },
-  rainbow: { glow: 1.4, per: 4, chime: () => RAINBOW.slice(0, 7).forEach((c, i) => beep(NOTE(c) * 1.5, 0.3, 'sine', 0.045, 1, i * 0.09)) },
-  spotless: { glow: 1.1, per: 8, chime: (b, dl = 0) => [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => beep(f, 0.5, 'sine', 0.045, 1, dl + i * 0.1)) },
+  sorted: { glow: 0.9, per: 5, chime: b => chord(b, [0, 5], 0.35, 0.045, 0.06) },
+  patch: { glow: 1.4, per: 4, chime: b => chord(b, [0, 2, 4, 5], 0.45, 0.04, 0.06) },
+  family: { glow: 1.4, per: 4, chime: b => chord(b, [0, 2, 4, 5, 7, 9], 0.5, 0.036, 0.06) },
+  whole: { glow: 1.8, per: 7, chime: b => chord(b, [-5, -3, -1, 0, 2, 4, 5], 0.6, 0.04, 0.07, 'triangle') },
+  shape: { glow: 1.4, per: 4, chime: b => chord(b, [0, 3, 5], 0.45, 0.045, 0.07) },
+  rainbow: { glow: 1.4, per: 4, chime: () => { const root = keyRoot(); RAINBOW.slice(0, 7).forEach((c, i) => beep(keyStep(DEG[c] + 3, root), 0.3, 'sine', 0.045, 1, i * 0.09)); } },
+  spotless: { glow: 1.1, per: 8, chime: (b, dl = 0) => { const root = keyRoot(); [5, 6, 7, 10, 11, 12].forEach((x, i) => beep(keyStep(x, root), 0.5, 'sine', 0.045, 1, dl + i * 0.1)); } },
 };
 // Spotless's shimmer: the tile colors that shine, in rainbow order, then cream
 const SHIMMER = [...RAINBOW, CREAM_B];
@@ -248,11 +280,11 @@ function connShow(k0) {
     if (!calm()) for (let j = 0; j < 5; j++) TD.fx.push({ k, c, t: t0 - j * 0.05, max: 0.9 + Math.random() * 0.7, u: Math.random(), v: Math.random(), vx: (Math.random() - 0.5) * 0.9, vy: -0.5 - Math.random() * 0.7, s: 0.13 + Math.random() * 0.12 });
   }
   const every = Math.max(1, Math.ceil((maxD + 1) / 16));
-  for (let n = 0; n <= maxD; n += every) if (lv[n] != null) beep(NOTE(lv[n]) * Math.pow(2, n / (maxD + 1)), 0.28, 'triangle', 0.03, 1, n * step);
+  for (let n = 0; n <= maxD; n += every) if (lv[n] != null) beep(keyStep(DEG[clamp(lv[n], 0, NCOL - 1)] + Math.round(5 * n / (maxD + 1))), 0.28, 'triangle', 0.03, 1, n * step);
   const at = maxD * step + 0.2;
   TD.wash = { t: -at, max: CONN_WASH };
   TD.later.push({ t: at, f: () => {
-    SHIMMER.forEach((c, i) => beep(NOTE(c) * 1.5, 0.8, 'sine', 0.03, 1, i * 0.05));
+    { const root = keyRoot(); SHIMMER.forEach((c, i) => beep(keyStep(DEG[clamp(c, 0, NCOL - 1)] + 3, root), 0.8, 'sine', 0.03, 1, i * 0.05)); }
     const [x, y] = w2s(VIEWF + BAY / 2, FH / 2); cfBurst(x, y, CF_CONN);
   } });
   wake();

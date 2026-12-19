@@ -197,6 +197,7 @@ object Link {
             put("title", s?.title ?: "")
             put("artist", s?.list ?: "")
             put("song", s?.id ?: "")
+            put("scape", radio.scape)
             put("pos", radio.songPos())
             put("rating", s?.let { radio.rating(it.id) } ?: "none")
             put("music", radio.level(Engine.MUSIC).toDouble())

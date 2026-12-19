@@ -60,7 +60,7 @@ function radioWarmth() {
 }
 function radioState(m) {
   if (m.song !== undefined) { RADIO.pos = +m.pos || 0; RADIO.posAt = performance.now(); if (m.song !== RADIO.song) { RADIO.song = m.song; radioWarm(); } }
-  RADIO.playing = !!m.playing; RADIO.title = m.title || ''; RADIO.artist = m.artist || ''; RADIO.rating = m.rating || 'none'; RADIO.music = +m.music || 0; RADIO.leftPause = !!m.leftPause; RADIO.canPlay = !!m.canPlay;
+  RADIO.playing = !!m.playing; RADIO.title = m.title || ''; RADIO.artist = m.artist || ''; RADIO.rating = m.rating || 'none'; RADIO.music = +m.music || 0; RADIO.scape = m.scape || 'clean'; RADIO.leftPause = !!m.leftPause; RADIO.canPlay = !!m.canPlay;
   // the radio takes over once it plays; paused, it keeps the game quiet as a paused player would
   if (RADIO.playing) radioTake(true);
   radioWaitDone();

@@ -11,10 +11,10 @@
 // an ambience; level ÷ 5 × MUS_BASE, core/sound.js). An ambience loops the whole file, the start coming in under the end
 // MUS_X s before it ends; the music crosses from song to song.
 const MUS_X = 8, MUS_VOL = 0.18;
-// every song, as playlist/number ('muzak/07'), and each one's gain and tempo (BPM)
+// every song, as playlist/number ('muzak/07'), and each one's gain, tempo (BPM) and key
 // (and its title, where the playlist has them; a song not yet in, null, is left out)
-const SONGS = [], SONG_GAIN = {}, SONG_BPM = {}, SONG_TITLE = {};
-PLAYLISTS.forEach(p => p.gain.forEach((g, i) => { if (g === null) return; const k = `${p.id}/${String(i + 1).padStart(2, '0')}`; SONGS.push(k); SONG_GAIN[k] = g; SONG_BPM[k] = p.bpm[i]; if (p.titles && p.titles[i]) SONG_TITLE[k] = p.titles[i]; }));
+const SONGS = [], SONG_GAIN = {}, SONG_BPM = {}, SONG_TITLE = {}, SONG_KEY = {};
+PLAYLISTS.forEach(p => p.gain.forEach((g, i) => { if (g === null) return; const k = `${p.id}/${String(i + 1).padStart(2, '0')}`; SONGS.push(k); SONG_GAIN[k] = g; SONG_BPM[k] = p.bpm[i]; if (p.keys) SONG_KEY[k] = p.keys[i]; if (p.titles && p.titles[i]) SONG_TITLE[k] = p.titles[i]; }));
 const songGain = a => SONG_GAIN[a.dataset.song] || 1;
 // ☰ → Options → Playlists: the playlists turned off, kept per phone (so a playlist added later starts on); at least one
 // stays on. The music shuffles the songs of every playlist that's on.
